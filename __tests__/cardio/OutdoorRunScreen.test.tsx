@@ -80,13 +80,13 @@ test("running progress shows every recent run, filters by used type, and switche
   expect(screen.getByText("Tempo")).toBeTruthy();
   expect(screen.getByText("Easy")).toBeTruthy();
   expect(screen.queryByText("Intervals")).toBeNull();
-  expect(screen.getByText(/6\\.00 km · 30:00 · 5:00 \\/km/)).toBeTruthy();
-  expect(screen.getByText(/4\\.00 km · 24:00 · 6:00 \\/km/)).toBeTruthy();
-  expect(screen.queryByText(/8\\.00 km ·/)).toBeNull();
+  expect(screen.getByText("6.00 km · 30:00 · 5:00 /km")).toBeTruthy();
+  expect(screen.getByText("4.00 km · 24:00 · 6:00 /km")).toBeTruthy();
+  expect(screen.queryByText("8.00 km · 43:20 · 5:25 /km")).toBeNull();
 
   fireEvent.press(screen.getByText("Tempo"));
-  expect(screen.getByText(/6\\.00 km · 30:00 · 5:00 \\/km/)).toBeTruthy();
-  expect(screen.queryByText(/4\\.00 km ·/)).toBeNull();
+  expect(screen.getByText("6.00 km · 30:00 · 5:00 /km")).toBeTruthy();
+  expect(screen.queryByText("4.00 km · 24:00 · 6:00 /km")).toBeNull();
 
   fireEvent.press(screen.getAllByText("Time").slice(-1)[0]);
   expect(screen.getByText("Active time (minutes)")).toBeTruthy();
