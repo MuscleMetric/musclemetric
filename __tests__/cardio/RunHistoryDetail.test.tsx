@@ -28,6 +28,8 @@ test("history restores measured splits and compares full kilometres only", async
   const screen = render(<RunHistoryDetail historyId="history" completedAt={new Date(start).toISOString()} recorded />);
   await screen.findByText("Kilometre 2 · Fastest");
   expect(screen.getAllByText("5:10")).toHaveLength(1);
+  expect(screen.getByText("Pace over distance")).toBeTruthy();
+  expect(screen.getByText("Split pace (min/km)")).toBeTruthy();
   expect(screen.getByText("Final 0.10 km")).toBeTruthy();
   expect(restoreHistoryRun).toHaveBeenCalledWith("owner", "history");
 });
@@ -39,5 +41,6 @@ test("expired history displays the retained distance and pace without splits", a
   await screen.findByText("2.10 km");
   expect(screen.getByText("11:40")).toBeTruthy();
   expect(screen.getByText(/90-day route/)).toBeTruthy();
+  expect(screen.queryByText("Pace over distance")).toBeNull();
   expect(screen.queryByText("Kilometre splits")).toBeNull();
 });
