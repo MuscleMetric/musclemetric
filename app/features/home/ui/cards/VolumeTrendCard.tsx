@@ -10,7 +10,7 @@ type SparkPoint = { label: string; value: number };
 const int = (n: number) => Math.round(n).toLocaleString("en-GB");
 
 function graph(values: number[]) {
-  const width = 320, height = 92, padX = 12, top = 10, bottom = 78;
+  const width = 320, padX = 12, top = 10, bottom = 78;
   const max = Math.max(1, ...values);
   const points = values.map((value, i) => ({
     x: padX + i * (width - 2 * padX) / Math.max(1, values.length - 1),
