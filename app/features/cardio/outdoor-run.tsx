@@ -21,7 +21,7 @@ export default function OutdoorRun() {
 }
 
 function Recorder({ owner, historyId, recordingId, progress }: { owner: string; historyId?: string; recordingId?: string; progress: boolean }) {
-  const { colors } = useAppTheme();
+  const { scheme, colors } = useAppTheme();
   const [runs, setRuns] = useState<Run[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
@@ -96,7 +96,9 @@ function Recorder({ owner, historyId, recordingId, progress }: { owner: string; 
       router.push({ pathname: "/features/cardio/outdoor-run", params: { recordingId: id } });
     }
   }, [runs]);
-  const style = { color: colors.text };
+  const recording = run?.end === null;
+  const dark = scheme === "dark";
+  const style = { color: recording ? (dark ? "#fff" : "#000") : colors.text };
   const muted = { color: colors.textMuted };
   const done = run?.end != null;
   const elapsed = run ? activeMs(run, now) / 1000 : 0;
@@ -104,7 +106,7 @@ function Recorder({ owner, historyId, recordingId, progress }: { owner: string; 
   const last = run ? run.points[run.points.length - 1] : undefined;
   const canStart = loaded && !draft && !historyId && !recordingId && !progress && !run;
   const saveHistory = (r: Run) => void action(() => r.autoBackup ? backupRoute(owner, r.id) : saveRunHistory(owner, r.id), "Saved on this iPhone. Reconnect and retry workout history.");
-  return <Screen>
+  return <Screen style={recording ? { backgroundColor: dark ? "#000" : "#fff" } : undefined}>
     <ScreenHeader title={done || recordingId || historyId ? "Workout details" : progress ? "Running progress" : "Outdoor Run"} />
     <ScrollView contentContainerStyle={{ padding: 18, gap: 14, paddingBottom: 60 }}>
       {message ? <Text accessibilityRole="alert" style={style}>{message}</Text> : null}

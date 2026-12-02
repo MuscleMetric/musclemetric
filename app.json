@@ -4,6 +4,7 @@
     "slug": "musclemetric",
     "scheme": "musclemetric",
     "ios": {
+      "userInterfaceStyle": "automatic",
       "bundleIdentifier": "com.musclemetric.app",
       "usesAppleSignIn": true,
       "supportsTablet": false
