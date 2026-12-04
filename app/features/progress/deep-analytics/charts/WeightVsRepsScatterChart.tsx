@@ -28,6 +28,7 @@ export function WeightVsRepsScatterChart({
 }: Props) {
   const { colors, typography } = useAppTheme();
 
+  const [selected, setSelected] = React.useState<number | null>(null);
   const chart = useMemo(() => {
     const points = data.filter(
       (p) => Number.isFinite(p.reps) && Number.isFinite(p.weight_kg),
@@ -36,7 +37,7 @@ export function WeightVsRepsScatterChart({
     const hasEstimate =
       Number.isFinite(Number(estimated1rm)) && Number(estimated1rm) > 0;
 
-    if (points.length === 0 && !hasEstimate) return null;
+    if (points.length === 0) return null;
 
     const maxLoggedReps =
       points.length > 0 ? Math.max(...points.map((p) => p.reps)) : 1;
@@ -125,6 +126,7 @@ export function WeightVsRepsScatterChart({
       : "";
 
   return (
+    <View><Text style={{ color: colors.textMuted }}>Weight (kg)</Text>
     <Svg width="100%" height={height} viewBox={`0 0 ${WIDTH} ${height}`}>
       {chart.yTicks.map((tick) => {
         const y = chart.y(tick);
@@ -164,35 +166,20 @@ export function WeightVsRepsScatterChart({
       ) : null}
 
       {chart.points.map((point, index) => (
-        <Circle
-          key={`${point.completed_at}-${index}`}
-          cx={chart.x(point.reps)}
-          cy={chart.y(point.weight_kg)}
-          r={4}
-          fill={colors.primary}
-          opacity={0.82}
-        />
+        <React.Fragment key={point.completed_at + index}>
+          <Circle cx={chart.x(point.reps)} cy={chart.y(point.weight_kg)} r={selected === index ? 6 : 4} fill={colors.primary} />
+          <Circle cx={chart.x(point.reps)} cy={chart.y(point.weight_kg)} r={11} fill="transparent"
+            accessible accessibilityLabel={point.weight_kg + " kg × " + point.reps}
+            onPress={() => setSelected(index)} />
+        </React.Fragment>
       ))}
-
-      <SvgText
-        x={PADDING_X}
-        y={height - 10}
-        fontSize={10}
-        fill={colors.textMuted}
-        textAnchor="start"
-      >
-        {Math.round(chart.repsMin)} reps
-      </SvgText>
-
-      <SvgText
-        x={WIDTH - PADDING_X - 12}
-        y={height - 10}
-        fontSize={10}
-        fill={colors.textMuted}
-        textAnchor="start"
-      >
-        {Math.round(chart.repsMax)} reps
-      </SvgText>
+      {Array.from({ length: 6 }, (_, i) => Math.round(chart.repsMin + i * (chart.repsMax - chart.repsMin) / 5))
+        .filter((v, i, all) => all.indexOf(v) === i).map(rep =>
+          <SvgText key={rep} x={chart.x(rep)} y={height - 10} fill={colors.textMuted} fontSize={11} textAnchor="middle">{rep}</SvgText>)}
     </Svg>
+    <Text style={{ color: colors.textMuted, textAlign: "center" }}>Reps</Text>
+    <Text style={{ color: colors.text }}>{selected != null && chart.points[selected]
+      ? chart.points[selected].weight_kg + " kg × " + chart.points[selected].reps
+      : "Tap a set to see its weight and reps."}</Text></View>
   );
 }

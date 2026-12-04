@@ -52,6 +52,7 @@ export type DeepAnalyticsPayload = {
 };
 
 export type CardioSession = {
+  run_type?: string | null;
   session_id: string;
   completed_at: string;
   distance_km: number | string | null;
