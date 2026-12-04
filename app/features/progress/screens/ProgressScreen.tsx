@@ -6,7 +6,7 @@ import { Screen } from "@/ui";
 import { useProgressOverview } from "../hooks/useProgressOverview";
 import { mapOverview } from "../data/progress.mapper";
 
-import ProgressSkeleton from "../components/ProgressSkeleton";
+import { DataLoader } from "@/ui/feedback/DataLoader";
 import ProgressErrorState from "../components/ProgressErrorState";
 
 import MomentumHeroSection from "../sections/MomentumHeroSection";
@@ -28,7 +28,7 @@ export default function ProgressScreen() {
   const workoutsTotal = data?.meta?.workouts_total ?? 0;
   const isNewUser = workoutsTotal < UNLOCK_TARGET;
 
-  if (loading && !vm) return <ProgressSkeleton />;
+  if (loading && !vm) return <Screen><DataLoader variant="page" label="Loading your progress…" /></Screen>;
 
   const handleOpenDeepAnalytics = (exerciseId: string) => {
     router.push({

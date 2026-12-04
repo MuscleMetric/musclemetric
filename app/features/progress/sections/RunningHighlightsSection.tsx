@@ -8,6 +8,7 @@ import { cardioTime } from "../deep-analytics/utils/cardioFormat";
 import { loadAnalyticsRuns, type AnalyticsRun } from "@/features/cardio/analyticsData";
 import { measuredBest } from "@/features/cardio/analyticsMetrics";
 import { benchmarks } from "@/features/cardio/runMetrics";
+import { DataLoader } from "@/ui/feedback/DataLoader";
 import { listRuns } from "@/features/cardio/runStore";
 
 const names: Record<number, string> = {
@@ -19,17 +20,20 @@ export default function RunningHighlightsSection() {
   const { session } = useAuth();
   const { colors } = useAppTheme();
   const owner = session?.user?.id;
-  const [runs, setRuns] = useState<AnalyticsRun[]>([]);
+  const [saved, setSaved] = useState<{ owner: string; runs: AnalyticsRun[] } | null>(null);
+  const cached = saved?.owner === owner ? saved : null;
+  const runs = cached?.runs;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
 
   useFocusEffect(useCallback(() => {
-    if (!owner) { setRuns([]); setLoading(false); return; }
+    if (!owner) { setSaved(null); setLoading(false); return; }
     let active = true;
     setLoading(true);
+    setError(false);
     void listRuns(owner).then(device => loadAnalyticsRuns(owner, device)).then(all => {
       if (!active) return;
-      setRuns(all);
+      setSaved({ owner, runs: all });
       setError(false);
     }).catch(() => { if (active) setError(true); }).finally(() => {
       if (active) setLoading(false);
@@ -38,7 +42,7 @@ export default function RunningHighlightsSection() {
   }, [owner]));
 
   const highlights = useMemo(() => benchmarks.map(distance => {
-    const candidates = runs.flatMap(run => {
+    const candidates = (runs ?? []).flatMap(run => {
       const result = measuredBest(run, distance);
       return result === null ? [] : [{ run, seconds: result }];
     });
@@ -59,9 +63,9 @@ export default function RunningHighlightsSection() {
         <Text style={{ color: colors.primary, fontWeight: "700" }}>View all ›</Text>
       </Pressable>
     </View>
-    {loading ? <Text style={{ color: colors.textMuted }}>Loading running records…</Text> : null}
+    {loading && !cached && <DataLoader variant="section" label="Loading running records…" />}
     {error ? <Text style={{ color: colors.textMuted }}>Could not load running records. Tap View all to open your runs.</Text> : null}
-    {!loading && !error && <ScrollView horizontal showsHorizontalScrollIndicator={false}
+    {cached && <ScrollView horizontal showsHorizontalScrollIndicator={false}
       contentContainerStyle={{ gap: 12, paddingBottom: 4 }}>
       {highlights.map(({ distance, best }) =>
         <Pressable key={distance} accessibilityRole="button"
