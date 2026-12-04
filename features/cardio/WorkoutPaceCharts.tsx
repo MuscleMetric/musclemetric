@@ -40,7 +40,7 @@ export function DistancePaceChart({ series, km, average }: { series: PaceSample[
   const scale = paceScale(hasAverage ? [...paces, average] : paces);
   const x = (meters: number) => left + (right - left) * meters / (km * 1000);
   return <View style={{ gap: 4 }}>
-    <Text style={{ color: colors.textMuted }}>Pace (min/km) · rolling 200 m</Text>
+    <Text style={{ color: colors.textMuted }}>Pace (min/km)</Text>
     <Svg width="100%" height={height} viewBox={`0 0 ${width} ${height}`} accessibilityRole="image"
       accessibilityLabel="Pace over distance, faster at the top">
       <PaceAxis scale={scale} width={width} />
@@ -56,7 +56,7 @@ export function DistancePaceChart({ series, km, average }: { series: PaceSample[
       </SvgText>)}
     </Svg>
     <Text style={{ color: colors.textMuted, textAlign: "center" }}>Distance (km)</Text>
-    {hasAverage && <Text style={{ color: colors.textMuted }}>Dashed line · average {cardioTime(average)}/km</Text>}
+    {hasAverage && <Text style={{ color: colors.textMuted, textAlign: "center" }}>Dashed line · average {cardioTime(average)}/km</Text>}
   </View>;
 }
 

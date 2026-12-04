@@ -21,6 +21,7 @@ function ZoomableRoute({ region, points }: { region: Region; points: Pick<Point,
   const paths = useMemo(() => legs(points), [points]);
   const map = useRef<MapView>(null);
   const [limit, setLimit] = useState<number>();
+  const overview = useRef<Region | null>(null);
   const measuring = useRef(false);
   // With pitch disabled, MapKit's camera altitude is its distance from the map centre.
   // Measure the actual fit including MapKit's aspect-ratio adjustment before enabling gestures.
@@ -28,16 +29,40 @@ function ZoomableRoute({ region, points }: { region: Region; points: Pick<Point,
     if (limit !== undefined || measuring.current || !map.current) return;
     measuring.current = true;
     try {
-      const camera = await map.current.getCamera();
+      const [camera, bounds] = await Promise.all([map.current.getCamera(), map.current.getMapBoundaries()]);
+      const { northEast, southWest } = bounds;
+      const span = (northEast.longitude - southWest.longitude + 360) % 360;
+      if (span <= 0 || northEast.latitude <= southWest.latitude) return;
+      overview.current = {
+        latitude: (northEast.latitude + southWest.latitude) / 2,
+        longitude: ((southWest.longitude + span / 2 + 540) % 360) - 180,
+        latitudeDelta: northEast.latitude - southWest.latitude,
+        longitudeDelta: span,
+      };
       if (camera.altitude != null && Number.isFinite(camera.altitude) && camera.altitude > 0) setLimit(camera.altitude);
     } catch {
       // Keep the original overview if the native camera is not ready yet.
     } finally { measuring.current = false; }
   };
+  const constrainPan = (visible: Region) => {
+    const fit = overview.current;
+    if (!fit || !visible) return;
+    const latRoom = Math.max(0, (fit.latitudeDelta - visible.latitudeDelta) / 2);
+    const lonRoom = Math.max(0, (fit.longitudeDelta - visible.longitudeDelta) / 2);
+    const latOffset = visible.latitude - fit.latitude;
+    const lonOffset = ((visible.longitude - fit.longitude + 540) % 360) - 180;
+    const lat = Math.max(-latRoom, Math.min(latRoom, latOffset));
+    const lon = Math.max(-lonRoom, Math.min(lonRoom, lonOffset));
+    if (Math.abs(lat - latOffset) < 0.000001 && Math.abs(lon - lonOffset) < 0.000001) return;
+    map.current?.setCamera({ center: {
+      latitude: fit.latitude + lat, longitude: ((fit.longitude + lon + 540) % 360) - 180,
+    } });
+  };
   return <MapView ref={map} style={{ flex: 1 }} accessibilityLabel="Recorded workout route"
-    initialRegion={region} onMapReady={measureOverview} onRegionChangeComplete={measureOverview}
+    initialRegion={region} onMapReady={measureOverview} onRegionChange={constrainPan}
+    onRegionChangeComplete={visible => { if (limit === undefined) void measureOverview(); else constrainPan(visible); }}
     zoomEnabled={limit !== undefined} cameraZoomRange={limit ? { maxCenterCoordinateDistance: limit } : undefined}
-    scrollEnabled={false} rotateEnabled={false} pitchEnabled={false}>
+    scrollEnabled={limit !== undefined} rotateEnabled={false} pitchEnabled={false}>
     {paths.filter(path => path.length > 1).map(path => <Polyline key={path[0].leg}
       coordinates={path.map(({ latitude, longitude }) => ({ latitude, longitude }))} strokeWidth={4} strokeColor="#2563EB" />)}
   </MapView>;

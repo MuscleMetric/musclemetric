@@ -21,6 +21,9 @@ import {
   Icon,
 } from "@/ui";
 
+import { useAuth } from "@/lib/authContext";
+import { listRuns } from "@/features/cardio/runStore";
+import { personalBestsForRun } from "@/features/cardio/runMetrics";
 import { routeSlot } from "@/features/cardio/workoutOutdoor";
 import { RunHistoryDetail } from "@/features/cardio/RunHistoryDetail";
 import { WorkoutDetailCard } from "@/features/cardio/WorkoutDetailCard";
@@ -61,6 +64,11 @@ type CardioPR = {
   workout_set_history_id?: string | null;
   achieved_at?: string | null;
 };
+
+const benchmarkMetrics = new Map<number, CardioPR["metric"]>([
+  [1000, "fastest_1k"], [5000, "fastest_5k"], [10000, "fastest_10k"],
+  [21097.5, "fastest_half_marathon"], [42195, "fastest_marathon"],
+]);
 
 type DetailPayload = {
   meta?: { timezone?: string; unit?: "kg" };
@@ -297,7 +305,40 @@ export default function WorkoutHistoryDetailScreen({
   const insight = stats?.insight ?? null;
   const exercises = data?.exercises ?? [];
   const prs = data?.prs ?? [];
-  const cardioPrs = data?.cardio_prs ?? [];
+  const { session } = useAuth();
+  const owner = session?.user.id;
+  const hasOutdoor = !!data?.exercises?.some(ex => /\boutdoor\b/i.test(ex.exercise_name));
+  const [gpsRecords, setGpsRecords] = useState<{ owner: string; id: string; rows: CardioPR[] } | null>(null);
+  useEffect(() => {
+    if (!owner || !hasOutdoor) return;
+    let current = true;
+    void listRuns(owner).then(runs => {
+      const rows: CardioPR[] = [];
+      for (const run of runs) {
+        if (run.end === null || run.historyId !== workoutHistoryId) continue;
+        for (const pb of personalBestsForRun(run, runs)) {
+          const metric = benchmarkMetrics.get(pb.distance);
+          if (!metric) continue;
+          const exercise = data?.exercises?.find(ex => run.workoutSet
+            ? ex.exercise_id === run.workoutSet.exerciseId && (ex.order_index ?? 0) === run.workoutSet.orderIndex
+            : ex.exercise_name === "Outdoor Run");
+          if (!exercise) continue;
+          rows.push({ id: run.id + ":" + metric, exercise_id: exercise.exercise_id,
+            exercise_name: exercise.exercise_name, metric, calculation_method: "exact_split", value: pb.time,
+            workout_set_history_id: exercise.sets?.find(set => set.set_number === (run.workoutSet?.setNumber ?? 1))?.set_id });
+        }
+      }
+      if (current) setGpsRecords({ owner, id: workoutHistoryId, rows });
+    }).catch(() => { if (current) setGpsRecords(null); });
+    return () => { current = false; };
+  }, [owner, hasOutdoor, data, workoutHistoryId]);
+  const cardioPrs = useMemo(() => {
+    const gpsRows = gpsRecords?.owner === owner && gpsRecords?.id === workoutHistoryId ? gpsRecords.rows : [];
+    const otherRecords = (data?.cardio_prs ?? []).filter(pr => !gpsRows.some(gps =>
+      gps.metric === pr.metric && gps.exercise_id === pr.exercise_id &&
+      (!gps.workout_set_history_id || !pr.workout_set_history_id || gps.workout_set_history_id === pr.workout_set_history_id)));
+    return [...gpsRows, ...otherRecords];
+  }, [gpsRecords, owner, workoutHistoryId, data?.cardio_prs]);
 
   const prsCount = prs.length;
   const cardioPrsCount = cardioPrs.length;

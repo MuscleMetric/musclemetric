@@ -3,6 +3,9 @@ import { render } from "@testing-library/react-native";
 import WorkoutHistoryDetailScreen from "@/app/features/history/screens/WorkoutHistoryDetailScreen";
 import { LoggedCardioDetail } from "@/features/cardio/LoggedCardioDetail";
 
+const mockListRuns = jest.fn();
+jest.mock("@/lib/authContext", () => ({ useAuth: () => ({ session: { user: { id: "owner" } } }) }));
+jest.mock("@/features/cardio/runStore", () => ({ listRuns: (...args: unknown[]) => mockListRuns(...args) }));
 const mockRpc = jest.fn();
 jest.mock("@/lib/supabase", () => ({ supabase: { rpc: (...args: unknown[]) => mockRpc(...args) } }));
 jest.mock("expo-router", () => ({ useLocalSearchParams: () => ({}) }));
@@ -49,4 +52,22 @@ test("mixed history opens Workout details with lifting sets and logged cardio in
   for (const text of ["Gym session", "40:00", "Bench Press", "60 kg × 5", "Treadmill Run", "15:00", "5:00 /km"]) {
     expect(view.getByText(text)).toBeTruthy();
   }
+});
+
+test.each([false, true])("includes the measured kilometre PB once (RPC already has record: %s)", async alreadySaved => {
+  mockListRuns.mockResolvedValue([
+    { id: "old", historyId: "previous", start: 1, end: 2, points: [], bestSeconds: { 1000: 310 } },
+    { id: "new", historyId: "session", start: 3, end: 4, points: [], bestSeconds: { 1000: 290 } },
+  ]);
+  mockRpc.mockResolvedValue({ data: {
+    header: { workout_history_id: "session", title: "Friday run", completed_at: "2026-12-04T12:00:00Z" },
+    exercises: [{ exercise_id: "run", exercise_name: "Outdoor Run", sets: [{ set_number: 1, set_id: "set" }] }],
+    cardio_prs: alreadySaved ? [{ id: "db", exercise_id: "run", exercise_name: "Outdoor Run",
+      metric: "fastest_1k", calculation_method: "estimated", value: 305, workout_set_history_id: "set" }] : [],
+  }, error: null });
+  const view = render(<WorkoutHistoryDetailScreen workoutHistoryId="session" />);
+  await view.findByText("Fastest 1K");
+  expect(view.getByText("1")).toBeTruthy();
+  expect(view.getByText("4:50")).toBeTruthy();
+  expect(view.getAllByText("PR")).toHaveLength(1);
 });
