@@ -2,7 +2,7 @@
 import React, { useMemo } from "react";
 import { View, Text, StyleSheet } from "react-native";
 import { useAppTheme } from "../../../../../lib/useAppTheme";
-import { Card } from "@/ui";
+import { Card, Icon } from "@/ui";
 
 type Status = "on_track" | "behind" | "complete";
 
@@ -80,7 +80,7 @@ export function WeeklyGoalCard({
               { backgroundColor: toneCfg.tint, borderColor: toneCfg.border },
             ]}
           >
-            <Text style={styles.iconText}>📅</Text>
+            <Icon name="calendar-outline" size={19} color={toneCfg.fill} />
           </View>
         </View>
 
@@ -144,11 +144,6 @@ const makeStyles = (colors: any, typography: any, layout: any) =>
       borderWidth: StyleSheet.hairlineWidth,
       alignItems: "center",
       justifyContent: "center",
-    },
-
-    iconText: {
-      fontSize: 16,
-      marginTop: 1,
     },
 
     bigRow: {

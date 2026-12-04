@@ -198,3 +198,11 @@ it("opens the GPS workout post from the map cover with time, distance and active
   fireEvent.press(screen.getByText("Recorded workout route"));
   expect(open).toHaveBeenCalledWith(post);
 });
+
+it("shows treadmill distance, duration and pace on the set, including partial logs", () => {
+  const { formatSetLine } = require("@/app/features/social/feed/modals/WorkoutDetails");
+  expect(formatSetLine({ distance_m: 6150, duration_seconds: 1845, reps: 0 })).toBe("6.15 km · 30:45 · 5:00 /km");
+  expect(formatSetLine({ distance_m: 1500 })).toBe("1.5 km");
+  expect(formatSetLine({ duration_seconds: 420 })).toBe("7:00");
+  expect(formatSetLine({ weight: 60, reps: 5 })).toBe("60 kg × 5");
+});
