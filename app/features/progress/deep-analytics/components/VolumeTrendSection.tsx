@@ -53,6 +53,7 @@ export function VolumeTrendSection({ payload }: Props) {
         <View style={{ gap: layout.space.xs }}>
           <Text
             style={{
+              textAlign: "center",
               color: colors.text,
               fontFamily: typography.fontFamily.bold,
               fontSize: 14,
@@ -63,6 +64,7 @@ export function VolumeTrendSection({ payload }: Props) {
 
           <Text
             style={{
+              textAlign: "center",
               color: colors.textMuted,
               fontFamily: typography.fontFamily.regular,
               fontSize: 13,
@@ -72,7 +74,7 @@ export function VolumeTrendSection({ payload }: Props) {
             {insight.description}
           </Text>
 
-          <ConfidencePill confidence={insight.confidence} />
+          <View style={{ alignSelf: "center" }}><ConfidencePill confidence={insight.confidence} /></View>
         </View>
       ) : null}
 

@@ -8,6 +8,7 @@ import { niceCeil, niceFloor, ticks } from "../utils/deepAnalyticsMath";
 
 type Props = {
   data: DeepAnalyticsPayload["charts"]["weight_vs_reps"];
+  timezone?: string;
   estimated1rm?: number | null;
   height?: number;
 };
@@ -23,6 +24,7 @@ function epleyWeightForReps(e1rm: number, reps: number) {
 
 export function WeightVsRepsScatterChart({
   data,
+  timezone,
   estimated1rm,
   height = 190,
 }: Props) {
@@ -115,6 +117,14 @@ export function WeightVsRepsScatterChart({
     );
   }
 
+  function setLabel(point: Props["data"][number]) {
+    const date = new Date(point.completed_at);
+    const label = point.weight_kg + " kg × " + point.reps;
+    return Number.isFinite(date.getTime()) ? label + " · " + date.toLocaleDateString("en-GB", {
+      day: "numeric", month: "short", year: "numeric", timeZone: timezone || "UTC",
+    }) : label;
+  }
+
   const curvePath =
     chart.e1rmCurve.length > 1
       ? chart.e1rmCurve
@@ -126,7 +136,7 @@ export function WeightVsRepsScatterChart({
       : "";
 
   return (
-    <View><Text style={{ color: colors.textMuted }}>Weight (kg)</Text>
+    <View><Text style={{ color: colors.textMuted, textAlign: "center" }}>Weight (kg)</Text>
     <Svg width="100%" height={height} viewBox={`0 0 ${WIDTH} ${height}`}>
       {chart.yTicks.map((tick) => {
         const y = chart.y(tick);
@@ -169,7 +179,7 @@ export function WeightVsRepsScatterChart({
         <React.Fragment key={point.completed_at + index}>
           <Circle cx={chart.x(point.reps)} cy={chart.y(point.weight_kg)} r={selected === index ? 6 : 4} fill={colors.primary} />
           <Circle cx={chart.x(point.reps)} cy={chart.y(point.weight_kg)} r={11} fill="transparent"
-            accessible accessibilityLabel={point.weight_kg + " kg × " + point.reps}
+            accessible accessibilityLabel={setLabel(point)}
             onPress={() => setSelected(index)} />
         </React.Fragment>
       ))}
@@ -178,8 +188,8 @@ export function WeightVsRepsScatterChart({
           <SvgText key={rep} x={chart.x(rep)} y={height - 10} fill={colors.textMuted} fontSize={11} textAnchor="middle">{rep}</SvgText>)}
     </Svg>
     <Text style={{ color: colors.textMuted, textAlign: "center" }}>Reps</Text>
-    <Text style={{ color: colors.text }}>{selected != null && chart.points[selected]
-      ? chart.points[selected].weight_kg + " kg × " + chart.points[selected].reps
-      : "Tap a set to see its weight and reps."}</Text></View>
+    <Text style={{ color: colors.text, textAlign: "center" }}>{selected != null && chart.points[selected]
+      ? setLabel(chart.points[selected])
+      : "Tap a set to see its weight, reps and date."}</Text></View>
   );
 }

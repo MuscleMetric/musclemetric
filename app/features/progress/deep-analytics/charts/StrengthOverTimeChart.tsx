@@ -138,7 +138,7 @@ export function StrengthOverTimeChart({ data = [], height = 180 }: Props) {
       )}
 
     </Svg>
-    <Text style={{ color: colors.text }}>Latest · {formatKg(latest.value)} · {shortLabel(latest.date)}</Text>
-    <Text style={{ color: colors.textMuted }}>Best shown · {formatKg(best.value)} · {shortLabel(best.date)}</Text></View>
+    <Text style={{ color: colors.text, textAlign: "center" }}>Latest · {formatKg(latest.value)} · {shortLabel(latest.date)}</Text>
+    <Text style={{ color: colors.textMuted, textAlign: "center" }}>Best shown · {formatKg(best.value)} · {shortLabel(best.date)}</Text></View>
   );
 }

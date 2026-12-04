@@ -56,6 +56,7 @@ export function WeightVsRepsSection({ payload }: Props) {
 
       <WeightVsRepsScatterChart
         data={payload.charts.weight_vs_reps}
+        timezone={payload.meta.timezone}
         estimated1rm={estimated1rm}
       />
 

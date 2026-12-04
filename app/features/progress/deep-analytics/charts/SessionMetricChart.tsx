@@ -6,11 +6,12 @@ import { useAppTheme } from "@/lib/useAppTheme";
 export type MetricPoint = { id: string; label: string; value: number; detail: string };
 type Props = {
   points: MetricPoint[]; axis: string; formatTick?: (v: number) => string;
+  centerAxis?: boolean; centerDetail?: boolean;
   mode?: "bars" | "pace"; height?: number; empty?: string;
 };
 
 export function SessionMetricChart({ points, axis, formatTick = n => n.toLocaleString("en-GB"),
-  mode = "bars", height = 175, empty = "No valid entries for this metric yet." }: Props) {
+  centerAxis = false, centerDetail = false, mode = "bars", height = 175, empty = "No valid entries for this metric yet." }: Props) {
   const { colors } = useAppTheme();
   const [viewport, setViewport] = useState(0);
   const [selected, setSelected] = useState<string>();
@@ -33,7 +34,7 @@ export function SessionMetricChart({ points, axis, formatTick = n => n.toLocaleS
   const active = points.find(p => p.id === selected) ?? points[points.length - 1];
   const labelWidth = Math.max(38, ...ticks.map(t => 9 + formatTick(t).length * 7));
   return <View style={{ gap: 6 }}>
-    <Text style={{ color: colors.textMuted, fontSize: 12 }}>{axis}</Text>
+    <Text style={{ color: colors.textMuted, fontSize: 12, textAlign: centerAxis ? "center" : "left" }}>{axis}</Text>
     <View style={{ flexDirection: "row" }}>
       <Svg width={labelWidth} height={height}>
         {ticks.map(t => <SvgText key={t} x={labelWidth - 5} y={y(t) + 4} textAnchor="end" fontSize={11} fill={colors.textMuted}>{formatTick(t)}</SvgText>)}
@@ -54,6 +55,6 @@ export function SessionMetricChart({ points, axis, formatTick = n => n.toLocaleS
         </ScrollView>
       </View>
     </View>
-    <Text accessibilityLiveRegion="polite" style={{ color: colors.text, fontWeight: "600" }}>{active.detail}</Text>
+    <Text accessibilityLiveRegion="polite" style={{ color: colors.text, fontWeight: "600", textAlign: centerDetail ? "center" : "left" }}>{active.detail}</Text>
   </View>;
 }
