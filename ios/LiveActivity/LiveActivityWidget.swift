@@ -48,14 +48,38 @@ struct LiveActivityAttributes: ActivityAttributes {
 struct LiveActivityWidget: Widget {
   var body: some WidgetConfiguration {
     ActivityConfiguration(for: LiveActivityAttributes.self) { context in
-      LiveActivityView(contentState: context.state, attributes: context.attributes)
-        .activityBackgroundTint(
-          context.attributes.backgroundColor.map { Color(hex: $0) }
-        )
-        .activitySystemActionForegroundColor(Color.black)
-        .applyWidgetURL(from: context.attributes.deepLinkUrl)
+      if context.attributes.deepLinkUrl == "features/cardio/outdoor-run" || context.attributes.deepLinkUrl == "features/workouts/live?outdoor=1" {
+        RunActivityView(state: context.state)
+          .padding(.horizontal, 16)
+          .padding(.vertical, 12)
+          .activityBackgroundTint(Color(uiColor: .systemBackground))
+          .activitySystemActionForegroundColor(Color(uiColor: .label))
+          .foregroundStyle(Color(uiColor: .label))
+          .widgetURL(URL(string: "musclemetric://" + (context.attributes.deepLinkUrl ?? "features/cardio/outdoor-run")))
+      } else {
+        LiveActivityView(contentState: context.state, attributes: context.attributes)
+          .activityBackgroundTint(
+            context.attributes.backgroundColor.map { Color(hex: $0) }
+          )
+          .activitySystemActionForegroundColor(Color.black)
+          .applyWidgetURL(from: context.attributes.deepLinkUrl)
+      }
     } dynamicIsland: { context in
-      DynamicIsland {
+      if context.attributes.deepLinkUrl == "features/cardio/outdoor-run" || context.attributes.deepLinkUrl == "features/workouts/live?outdoor=1" {
+        return DynamicIsland {
+          DynamicIslandExpandedRegion(.bottom) {
+            RunActivityView(state: context.state)
+              .foregroundStyle(.white)
+          }
+        } compactLeading: {
+          RunLogo(size: 20)
+        } compactTrailing: {
+          Text(context.state.runDistance).monospacedDigit()
+        } minimal: {
+          RunLogo(size: 20)
+        }.widgetURL(URL(string: "musclemetric://" + (context.attributes.deepLinkUrl ?? "features/cardio/outdoor-run")))
+      }
+      return DynamicIsland {
         DynamicIslandExpandedRegion(.leading, priority: 1) {
           dynamicIslandExpandedLeading(title: context.state.title, subtitle: context.state.subtitle)
             .dynamicIsland(verticalPlacement: .belowIfTooWide)
@@ -165,5 +189,75 @@ struct LiveActivityWidget: Widget {
       }
     )
     .progressViewStyle(.circular)
+  }
+}
+
+private extension LiveActivityAttributes.ContentState {
+  var runMetrics: [String] { (subtitle ?? "").components(separatedBy: "\n") }
+  var runDistance: String { runMetrics.first ?? "0.00 km" }
+}
+
+private struct RunLogo: View {
+  let size: CGFloat
+
+  var body: some View {
+    Image("LiveLogo")
+      .renderingMode(.original)
+      .resizable()
+      .scaledToFit()
+      .frame(width: size, height: size)
+      .clipShape(RoundedRectangle(cornerRadius: size * 0.2))
+      .accessibilityHidden(true)
+  }
+}
+
+private struct RunActivityView: View {
+  let state: LiveActivityAttributes.ContentState
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      HStack(spacing: 8) {
+        RunLogo(size: 36)
+        Text("MuscleMetric")
+          .font(.headline.bold())
+        Spacer(minLength: 2)
+        Text(state.title)
+          .font(.subheadline.weight(.semibold))
+          .lineLimit(2)
+          .multilineTextAlignment(.trailing)
+      }
+      HStack(alignment: .top, spacing: 6) {
+        metric("Active time") {
+          if let origin = state.timerEndDateInMilliseconds {
+            Text(Date(timeIntervalSince1970: origin / 1000), style: .timer)
+          } else {
+            Text(state.runMetrics.last ?? "0:00")
+          }
+        }
+        metric("Pace · min/km") {
+          Text(state.runMetrics.dropFirst().first?.replacingOccurrences(of: " /km", with: "") ?? "—")
+        }
+        metric("Distance · km") {
+          Text(state.runDistance.replacingOccurrences(of: " km", with: ""))
+        }
+      }
+    }.frame(maxWidth: .infinity, alignment: .leading)
+  }
+
+  private func metric<Value: View>(_ label: String, @ViewBuilder value: () -> Value) -> some View {
+    VStack(alignment: .leading, spacing: 3) {
+      Text(label)
+        .font(.subheadline.weight(.semibold))
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+      value()
+        .font(.system(size: 34, weight: .bold, design: .rounded))
+        .monospacedDigit()
+        .lineLimit(1)
+        .minimumScaleFactor(0.72)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .accessibilityElement(children: .combine)
   }
 }

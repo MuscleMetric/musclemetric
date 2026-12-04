@@ -2,7 +2,7 @@ import type { ProgressOverview } from "./progress.types";
 
 export function formatKg(n: number | null | undefined) {
   if (n == null) return "—";
-  return `${Math.round(n)}kg`;
+  return `${Math.round(n).toLocaleString("en-GB")} kg`;
 }
 
 export function formatPct(p: number | null | undefined) {

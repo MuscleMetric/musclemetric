@@ -53,3 +53,12 @@ test('retains time-only sessions but omits unavailable pace from charts', () => 
   expect(screen.getAllByText('No valid entries for this metric yet.')).toHaveLength(2);
   expect(screen.getByText('Recent sessions')).toBeTruthy();
 });
+
+test('a faster tempo is compared only against an earlier similar-distance tempo', () => {
+  const previous = {...session, session_id:'old', run_type:'tempo', completed_at:'2026-10-01T12:00:00Z', pace_seconds_per_km:315};
+  const easy = {...previous, session_id:'easy', run_type:'easy', pace_seconds_per_km:400};
+  const latest = {...session, run_type:'tempo'};
+  const screen = render(<CardioAnalyticsView name="Outdoor Run" data={{...data, session_count:3, latest, sessions:[previous,easy,latest]}} />);
+  expect(screen.getByText('15 sec/km faster than your previous similar-distance tempo · 5:00 /km')).toBeTruthy();
+  expect(screen.getByText('Pace (min/km) · faster at the top')).toBeTruthy();
+});

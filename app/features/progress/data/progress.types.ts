@@ -19,6 +19,8 @@ export type ProgressOverview = {
     unit: "kg";
     workouts_prev_30d: number;
     volume_prev_30d: number;
+    running_km_30d: number;
+    running_km_prev_30d: number;
   };
 
   consistency: {
@@ -27,6 +29,8 @@ export type ProgressOverview = {
       key: string; // YYYY-MM
       label: string; // JAN
       workouts_completed: number;
+      volume_kg: number;
+      distance_km: number;
       workout_goal?: number;
     }>;
     delta_vs_last_month_pct?: number | null;

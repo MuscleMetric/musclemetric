@@ -69,7 +69,10 @@ export function StrengthOverTimeChart({ data = [], height = 180 }: Props) {
     );
   }
 
+  const latest = chart.points[chart.points.length - 1];
+  const best = chart.points.reduce((a, b) => a.value >= b.value ? a : b);
   return (
+    <View><Text style={{ color: colors.textMuted }}>Estimated 1-rep max (kg)</Text>
     <Svg width="100%" height={height} viewBox={`0 0 ${WIDTH} ${height}`}>
       {chart.yTicks.map((tick) => {
         const y = chart.y(tick);
@@ -104,8 +107,9 @@ export function StrengthOverTimeChart({ data = [], height = 180 }: Props) {
           key={`${point.date}-${index}`}
           cx={chart.x(index)}
           cy={chart.y(point.value)}
-          r={4}
-          fill={colors.primary}
+          r={point === latest || point === best ? 6 : 3}
+          stroke={point === latest ? colors.text : colors.primary} strokeWidth={point === latest ? 2 : 0}
+          fill={point === best ? colors.success : colors.primary}
         />
       ))}
 
@@ -133,15 +137,8 @@ export function StrengthOverTimeChart({ data = [], height = 180 }: Props) {
         </>
       )}
 
-      <SvgText
-        x={WIDTH - PADDING_X}
-        y={PADDING_TOP}
-        fontSize={11}
-        fill={colors.textMuted}
-        textAnchor="end"
-      >
-        {formatKg(chart.points[chart.points.length - 1].value)}
-      </SvgText>
     </Svg>
+    <Text style={{ color: colors.text, textAlign: "center" }}>Latest · {formatKg(latest.value)} · {shortLabel(latest.date)}</Text>
+    <Text style={{ color: colors.textMuted, textAlign: "center" }}>Best shown · {formatKg(best.value)} · {shortLabel(best.date)}</Text></View>
   );
 }

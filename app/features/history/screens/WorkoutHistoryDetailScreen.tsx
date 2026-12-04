@@ -5,21 +5,29 @@ import {
   ScrollView,
   RefreshControl,
   Pressable,
+  Platform,
   Alert,
 } from "react-native";
-import { useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { supabase } from "@/lib/supabase";
 import { useAppTheme } from "@/lib/useAppTheme";
 import {
   Screen,
   ScreenHeader,
+  Button,
   Card,
   LoadingScreen,
   ErrorState,
   Icon,
 } from "@/ui";
 
-import { HistorySectionHeader } from "../ui/HistorySectionHeader";
+import { useAuth } from "@/lib/authContext";
+import { listRuns } from "@/features/cardio/runStore";
+import { personalBestsForRun } from "@/features/cardio/runMetrics";
+import { routeSlot } from "@/features/cardio/workoutOutdoor";
+import { RunHistoryDetail } from "@/features/cardio/RunHistoryDetail";
+import { WorkoutDetailCard } from "@/features/cardio/WorkoutDetailCard";
+import { LoggedCardioDetail } from "@/features/cardio/LoggedCardioDetail";
 import { PRBadge } from "../ui/PRBadge";
 import { WorkoutHistoryExerciseRow } from "../ui/WorkoutHistoryExerciseRow";
 
@@ -56,6 +64,11 @@ type CardioPR = {
   workout_set_history_id?: string | null;
   achieved_at?: string | null;
 };
+
+const benchmarkMetrics = new Map<number, CardioPR["metric"]>([
+  [1000, "fastest_1k"], [5000, "fastest_5k"], [10000, "fastest_10k"],
+  [21097.5, "fastest_half_marathon"], [42195, "fastest_marathon"],
+]);
 
 type DetailPayload = {
   meta?: { timezone?: string; unit?: "kg" };
@@ -137,19 +150,6 @@ function fmtKg(x?: number | null) {
   return `${Math.round(x)}`;
 }
 
-function fmtDuration(sec?: number | null) {
-  if (sec == null || !isFinite(sec)) return "—";
-
-  const total = Math.max(0, Math.round(sec));
-  const mins = Math.floor(total / 60);
-  const secs = total % 60;
-
-  if (mins <= 0) return `${secs}s`;
-  if (secs === 0) return `${mins} mins`;
-
-  return `${mins}m ${secs}s`;
-}
-
 function fmtClock(sec?: number | null) {
   if (sec == null || !isFinite(sec)) return "—";
 
@@ -192,33 +192,10 @@ function hasTimeOrDistance(st: {
   return st.time_seconds != null || st.distance != null;
 }
 
-function fmtSetSummary(st: {
+function fmtStrengthSet(st: {
   reps?: number | null;
   weight_kg?: number | null;
-  time_seconds?: number | null;
-  distance?: number | null;
 }) {
-  if (hasTimeOrDistance(st)) {
-    const parts = [
-      st.time_seconds != null ? fmtDuration(st.time_seconds) : null,
-      fmtDistance(st.distance),
-    ].filter(Boolean);
-
-    if (st.time_seconds != null && st.distance != null && st.distance > 0) {
-      parts.push(fmtPace(st.time_seconds / st.distance));
-    }
-
-    if (st.weight_kg != null) {
-      parts.push(`${st.weight_kg} kg`);
-    }
-
-    if (st.reps != null) {
-      parts.push(`${st.reps} reps`);
-    }
-
-    return parts.length ? parts.join(" • ") : "—";
-  }
-
   if (st.weight_kg != null && st.reps != null) {
     return `${st.weight_kg} kg × ${st.reps}`;
   }
@@ -229,7 +206,11 @@ function fmtSetSummary(st: {
   return "—";
 }
 
-function fmtCardioMetricLabel(metric: CardioPR["metric"]) {
+function fmtCardioMetricLabel(pr: CardioPR) {
+  const metric = pr.metric;
+  if (metric.startsWith("fastest_") && pr.calculation_method !== "exact_split" && pr.calculation_method !== "manual") {
+    return "Estimated " + metric.slice(8).replace(/_/g, " ") + " time";
+  }
   switch (metric) {
     case "longest_distance":
       return "Longest Distance";
@@ -268,7 +249,7 @@ export default function WorkoutHistoryDetailScreen({
   workoutHistoryId?: string;
 } = {}) {
   const { colors, typography, layout } = useAppTheme();
-  const params = useLocalSearchParams<{ workoutHistoryId?: string }>();
+  const params = useLocalSearchParams<{ workoutHistoryId?: string; recordingId?: string }>();
 
   const workoutHistoryId = useMemo(
     () => (workoutHistoryIdProp ?? params.workoutHistoryId ?? "").toString(),
@@ -324,7 +305,40 @@ export default function WorkoutHistoryDetailScreen({
   const insight = stats?.insight ?? null;
   const exercises = data?.exercises ?? [];
   const prs = data?.prs ?? [];
-  const cardioPrs = data?.cardio_prs ?? [];
+  const { session } = useAuth();
+  const owner = session?.user.id;
+  const hasOutdoor = !!data?.exercises?.some(ex => /\boutdoor\b/i.test(ex.exercise_name));
+  const [gpsRecords, setGpsRecords] = useState<{ owner: string; id: string; rows: CardioPR[] } | null>(null);
+  useEffect(() => {
+    if (!owner || !hasOutdoor) return;
+    let current = true;
+    void listRuns(owner).then(runs => {
+      const rows: CardioPR[] = [];
+      for (const run of runs) {
+        if (run.end === null || run.historyId !== workoutHistoryId) continue;
+        for (const pb of personalBestsForRun(run, runs)) {
+          const metric = benchmarkMetrics.get(pb.distance);
+          if (!metric) continue;
+          const exercise = data?.exercises?.find(ex => run.workoutSet
+            ? ex.exercise_id === run.workoutSet.exerciseId && (ex.order_index ?? 0) === run.workoutSet.orderIndex
+            : ex.exercise_name === "Outdoor Run");
+          if (!exercise) continue;
+          rows.push({ id: run.id + ":" + metric, exercise_id: exercise.exercise_id,
+            exercise_name: exercise.exercise_name, metric, calculation_method: "exact_split", value: pb.time,
+            workout_set_history_id: exercise.sets?.find(set => set.set_number === (run.workoutSet?.setNumber ?? 1))?.set_id });
+        }
+      }
+      if (current) setGpsRecords({ owner, id: workoutHistoryId, rows });
+    }).catch(() => { if (current) setGpsRecords(null); });
+    return () => { current = false; };
+  }, [owner, hasOutdoor, data, workoutHistoryId]);
+  const cardioPrs = useMemo(() => {
+    const gpsRows = gpsRecords?.owner === owner && gpsRecords?.id === workoutHistoryId ? gpsRecords.rows : [];
+    const otherRecords = (data?.cardio_prs ?? []).filter(pr => !gpsRows.some(gps =>
+      gps.metric === pr.metric && gps.exercise_id === pr.exercise_id &&
+      (!gps.workout_set_history_id || !pr.workout_set_history_id || gps.workout_set_history_id === pr.workout_set_history_id)));
+    return [...gpsRows, ...otherRecords];
+  }, [gpsRecords, owner, workoutHistoryId, data?.cardio_prs]);
 
   const prsCount = prs.length;
   const cardioPrsCount = cardioPrs.length;
@@ -362,7 +376,7 @@ export default function WorkoutHistoryDetailScreen({
     const cardioPbItems = cardioPrs.map((p) => ({
       exerciseName: p.exercise_name,
       kind: "cardio" as const,
-      label: fmtCardioMetricLabel(p.metric),
+      label: fmtCardioMetricLabel(p),
       value: fmtCardioPRValue(p),
     }));
 
@@ -400,15 +414,28 @@ export default function WorkoutHistoryDetailScreen({
   ]);
 
   if (loading) return <LoadingScreen />;
+  if (err && params.recordingId) return <Screen>
+    <ScreenHeader title="Workout details" />
+    <ErrorState title="Workout history unavailable" message="You can still view the GPS recording saved on this iPhone." onRetry={() => load("initial")} />
+    <Button title="Open saved recording" onPress={() => router.replace({ pathname: "/features/cardio/outdoor-run",
+        params: { recordingId: params.recordingId } })} />
+  </Screen>;
   if (err) return <ErrorState title="Workout detail failed" message={err} />;
   if (!header) {
     return <ErrorState title="No session" message="Try another workout." />;
   }
 
+  const legacyOutdoorRun = exercises.length === 1 && exercises[0].exercise_name === "Outdoor Run" &&
+    !!header.notes?.includes("outdoor run");
+  const standaloneGps = Platform.OS === "ios" && legacyOutdoorRun &&
+    /^(Easy|Tempo|Intervals|Long Run|Race) outdoor run(?: · RPE (?:10|[1-9])\/10)?$/.test(header.notes ?? "") &&
+    exercises[0].sets?.length === 1 &&
+    exercises[0].sets[0].set_number === 1;
+
   return (
     <Screen>
       <ScreenHeader
-        title="Workout"
+        title="Workout details"
         right={
           <Pressable
             onPress={() => {
@@ -450,86 +477,18 @@ export default function WorkoutHistoryDetailScreen({
           />
         }
       >
-        <HistorySectionHeader
-          title={header.title}
-          subtitle={fmtDayTime(header.completed_at)}
-          right={
-            <View
-              style={{
-                paddingHorizontal: 10,
-                paddingVertical: 6,
-                borderRadius: 999,
-                borderWidth: 1,
-                borderColor: colors.border,
-                backgroundColor: colors.surface,
-              }}
-            >
-              <Text style={{ color: colors.text, fontSize: 12 }}>
-                {fmtMins(stats?.duration_seconds)}
-              </Text>
-            </View>
-          }
-        />
+        {!standaloneGps && <WorkoutDetailCard title={header.title} subtitle={fmtDayTime(header.completed_at)}
+          metrics={[
+            ["Workout duration", fmtClock(stats?.duration_seconds)],
+            ...(stats?.sets_count != null ? [["Sets", n0(stats.sets_count)]] : []),
+            ...(hasVolume ? [["Volume", fmtKg(stats?.volume_kg) + " kg"]] : []),
+            ...(hasDistance ? [["Distance", fmtDistance(stats?.distance_total) ?? "—"]] : []),
+            ["Personal records", n0(totalPrs)],
+          ]}>
+          {insight?.label && <Text style={{ color: colors.textMuted }}>{insight.label}</Text>}
+        </WorkoutDetailCard>}
 
-        {insight?.label ? (
-          <Text style={{ color: colors.textMuted, marginTop: -6 }}>
-            {insight.label}
-          </Text>
-        ) : null}
-
-        <View style={{ flexDirection: "row", gap: 10 }}>
-          {hasVolume ? (
-            <Card style={{ flex: 1, padding: 12, borderRadius: 18 }}>
-              <Text style={{ color: colors.textMuted, fontSize: 12 }}>
-                VOLUME
-              </Text>
-              <Text
-                style={{
-                  color: colors.text,
-                  fontFamily: typography.fontFamily.bold,
-                  fontSize: 20,
-                  marginTop: 6,
-                }}
-              >
-                {fmtKg(stats?.volume_kg)} kg
-              </Text>
-            </Card>
-          ) : null}
-
-          {hasDistance ? (
-            <Card style={{ flex: 1, padding: 12, borderRadius: 18 }}>
-              <Text style={{ color: colors.textMuted, fontSize: 12 }}>
-                DISTANCE
-              </Text>
-              <Text
-                style={{
-                  color: colors.text,
-                  fontFamily: typography.fontFamily.bold,
-                  fontSize: 20,
-                  marginTop: 6,
-                }}
-              >
-                {fmtDistance(stats?.distance_total)}
-              </Text>
-            </Card>
-          ) : null}
-
-          <Card style={{ flex: 1, padding: 12, borderRadius: 18 }}>
-            <Text style={{ color: colors.textMuted, fontSize: 12 }}>PRS</Text>
-            <Text
-              style={{
-                color: colors.success,
-                fontFamily: typography.fontFamily.bold,
-                fontSize: 20,
-                marginTop: 6,
-              }}
-            >
-              {n0(totalPrs)}
-            </Text>
-          </Card>
-        </View>
-
-        {header.notes ? (
+        {header.notes && !standaloneGps ? (
           <Card style={{ padding: 12, borderRadius: 18 }}>
             <Text
               style={{
@@ -546,83 +505,81 @@ export default function WorkoutHistoryDetailScreen({
           </Card>
         ) : null}
 
-        <Card style={{ padding: 12, borderRadius: 18 }}>
-          <Text
-            style={{
-              color: colors.text,
-              fontFamily: typography.fontFamily.bold,
-              fontSize: 14,
-            }}
-          >
-            Exercises
-          </Text>
-          <Text style={{ color: colors.textMuted, marginTop: 6 }}>
-            PR pills only show when you broke your previous best.
-          </Text>
+        {exercises.map((ex) => {
+          const sets = ex.sets ?? [];
+          const key = ex.exercise_id + ":" + (ex.order_index ?? 0);
+          const singleSet = sets.length === 1 ? sets[0] : null;
+          const badge = ex.is_pr ? <PRBadge /> : undefined;
+          if (Platform.OS === "ios" && /\boutdoor\b/i.test(ex.exercise_name) && sets.length) {
+            return sets.map(set => {
+              const slot = routeSlot(ex.exercise_id, ex.order_index ?? 0, set.set_number);
+              const title = singleSet ? ex.exercise_name : ex.exercise_name + " · Set " + set.set_number;
+              return <RunHistoryDetail key={set.set_id ?? slot} name={title} slot={slot}
+                historyId={header.workout_history_id} completedAt={header.completed_at}
+                recorded={legacyOutdoorRun && set.set_number === 1} distance={set.distance} duration={set.time_seconds}
+                fallback={<LoggedCardioDetail title={title} sets={[set]} right={badge} />} />;
+            });
+          }
+          if (sets.some(hasTimeOrDistance)) {
+            return <LoggedCardioDetail key={key} title={ex.exercise_name} sets={sets} right={badge} />;
+          }
 
-          <View style={{ marginTop: 12, gap: 14 }}>
-            {exercises.map((ex) => {
-              const sets = ex.sets ?? [];
-              const singleSet = sets.length === 1 ? sets[0] : null;
+          return (
+            <Card key={key} style={{ padding: 14, borderRadius: 18 }}>
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 10,
+                }}
+              >
+                <Text
+                  numberOfLines={2}
+                  style={{
+                    flex: 1,
+                    color: colors.text,
+                    fontFamily: typography.fontFamily.bold,
+                    fontSize: 16,
+                  }}
+                >
+                  {ex.exercise_name}
+                </Text>
 
-              return (
-                <View key={ex.exercise_id}>
-                  <View
+                {singleSet ? (
+                  <Text
+                    numberOfLines={2}
                     style={{
-                      flexDirection: "row",
-                      alignItems: "center",
-                      gap: 10,
+                      color: colors.textMuted,
+                      fontSize: 14,
+                      textAlign: "right",
+                      maxWidth: "55%",
                     }}
                   >
-                    <Text
-                      numberOfLines={2}
-                      style={{
-                        flex: 1,
-                        color: colors.text,
-                        fontFamily: typography.fontFamily.bold,
-                        fontSize: 16,
-                      }}
-                    >
-                      {ex.exercise_name}
-                    </Text>
+                    {fmtStrengthSet(singleSet)}
+                  </Text>
+                ) : null}
 
-                    {singleSet ? (
-                      <Text
-                        numberOfLines={2}
-                        style={{
-                          color: colors.textMuted,
-                          fontSize: 14,
-                          textAlign: "right",
-                          maxWidth: "55%",
-                        }}
-                      >
-                        {fmtSetSummary(singleSet)}
-                      </Text>
-                    ) : null}
+                {ex.is_pr ? <PRBadge /> : null}
+              </View>
 
-                    {ex.is_pr ? <PRBadge /> : null}
-                  </View>
-
-                  {!singleSet && sets.length ? (
-                    <View style={{ marginTop: 10, gap: 8 }}>
-                      {sets.map((st) => (
-                        <WorkoutHistoryExerciseRow
-                          key={`${ex.exercise_id}-${st.set_number}-${
-                            st.set_id ?? "x"
-                          }`}
-                          name={`Set ${st.set_number}`}
-                          summary={fmtSetSummary(st)}
-                          isPr={!!st.is_pr}
-                          isBest={!!st.is_best}
-                        />
-                      ))}
-                    </View>
-                  ) : null}
+              {!singleSet && sets.length ? (
+                <View style={{ marginTop: 10, gap: 8 }}>
+                  {sets.map((st) => (
+                    <WorkoutHistoryExerciseRow
+                      key={`${ex.exercise_id}-${st.set_number}-${
+                        st.set_id ?? "x"
+                      }`}
+                      name={`Set ${st.set_number}`}
+                      summary={fmtStrengthSet(st)}
+                      isPr={!!st.is_pr}
+                      isBest={!!st.is_best}
+                    />
+                  ))}
                 </View>
-              );
-            })}
-          </View>
-        </Card>
+              ) : null}
+            </Card>
+          );
+        })}
 
         {cardioPrsCount > 0 ? (
           <Card style={{ padding: 12, borderRadius: 18 }}>
@@ -647,7 +604,7 @@ export default function WorkoutHistoryDetailScreen({
                 >
                   <View style={{ flex: 1 }}>
                     <Text style={{ color: colors.text }} numberOfLines={1}>
-                      {fmtCardioMetricLabel(p.metric)}
+                      {fmtCardioMetricLabel(p)}
                     </Text>
                     <Text
                       style={{

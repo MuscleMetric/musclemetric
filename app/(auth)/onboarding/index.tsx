@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { View, Alert, StyleSheet, Platform } from "react-native";
 import { router } from "expo-router";
 import { useAppTheme } from "../../../lib/useAppTheme";
+import { LoadingScreen } from "@/ui";
 import { useAuth } from "../../../lib/authContext";
 import { supabase } from "../../../lib/supabase";
 import { toISODateUTC } from "../../utils/dates";
@@ -307,7 +308,7 @@ export default function OnboardingIndex() {
   }
 
   if (authLoading) {
-    return <View style={styles.loading} />;
+    return <LoadingScreen message="Opening your profile…" />;
   }
 
   // Avoid TS issues if your component signatures differ slightly
@@ -400,5 +401,4 @@ const makeStyles = (colors: any) =>
   StyleSheet.create({
     page: { flex: 1, backgroundColor: colors.background },
     content: { flex: 1 },
-    loading: { flex: 1, backgroundColor: colors.background },
   });
