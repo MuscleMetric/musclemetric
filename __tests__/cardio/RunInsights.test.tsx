@@ -34,3 +34,13 @@ test("all filtered runs open their own workout, newest first, including runs bey
   fireEvent.press(screen.getByText("1 km"));
   expect(open).toHaveBeenLastCalledWith("run-0", "history-0");
 });
+
+test("waits for saved history before showing an empty run chart", async () => {
+  let finish!: (runs: AnalyticsRun[]) => void;
+  jest.mocked(loadAnalyticsRuns).mockReturnValue(new Promise(resolve => { finish = resolve; }));
+  const screen = render(<RunInsights runs={[]} owner="tester" open={jest.fn()} />);
+  expect(screen.getByText("Loading running history…")).toBeTruthy();
+  expect(screen.queryByText(/No completed runs/)).toBeNull();
+  finish([]);
+  expect(await screen.findByText(/No completed runs/)).toBeTruthy();
+});

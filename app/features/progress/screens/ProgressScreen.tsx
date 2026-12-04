@@ -28,7 +28,7 @@ export default function ProgressScreen() {
   const workoutsTotal = data?.meta?.workouts_total ?? 0;
   const isNewUser = workoutsTotal < UNLOCK_TARGET;
 
-  if (loading) return <ProgressSkeleton />;
+  if (loading && !vm) return <ProgressSkeleton />;
 
   const handleOpenDeepAnalytics = (exerciseId: string) => {
     router.push({

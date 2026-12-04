@@ -106,16 +106,19 @@ export function RunInsights({ runs, owner, open }: {
 }) {
   const { colors } = useAppTheme();
   const [allRuns, setAllRuns] = useState<AnalyticsRun[]>(runs);
+  const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [type, setType] = useState<RunType | null>(null);
   const [metric, setMetric] = useState<Metric>("pace");
 
   useEffect(() => {
     let active = true;
+    setLoading(true);
+    setLoadError(false);
     setAllRuns(runs);
     void loadAnalyticsRuns(owner, runs).then(result => {
       if (active) { setAllRuns(result); setLoadError(false); }
-    }).catch(() => { if (active) setLoadError(true); });
+    }).catch(() => { if (active) setLoadError(true); }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [owner, runs]);
 
@@ -135,7 +138,11 @@ export function RunInsights({ runs, owner, open }: {
   const heading = { color: colors.text, fontWeight: "800" as const, fontSize: 18 };
   const panel = { borderRadius: 18, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, padding: 14, gap: 10 } as const;
 
+  const loadingLabel = <Text accessibilityLiveRegion="polite" style={{ color: colors.textMuted }}>Loading running history…</Text>;
+  if (loading && !allRuns.length) return loadingLabel;
+  if (loadError && !allRuns.length) return <Text style={{ color: colors.textMuted }}>Couldn’t load running history. Reopen Running Progress to retry.</Text>;
   return <View style={{ gap: 16 }}>
+    {loading && loadingLabel}
     <View style={panel}>
       <Text style={heading}>Running personal bests</Text>
       <Text style={{ color: colors.textMuted, fontSize: 12 }}>GPS-measured segments and matching completed sessions · all time</Text>

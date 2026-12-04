@@ -1,5 +1,5 @@
 // app/features/plans/edit/goals.tsx
-import React, { useMemo, useState, useEffect, useCallback } from "react";
+import React, { useMemo, useState, useEffect } from "react";
 import {
   View,
   Text,
@@ -188,77 +188,81 @@ export default function EditGoals() {
     [deduped],
   );
 
-  const fetchLastMetrics = useCallback(async () => {
-    if (!userId) return;
-    if (!allExerciseIds.length) return;
-
-    try {
-      const { data, error } = await supabase.rpc(
-        "get_last_exercise_session_sets",
-        {
-          p_user_id: userId,
-          p_exercise_ids: allExerciseIds,
-        },
-      );
-
-      if (error) throw error;
-
-      const next: Record<string, LastMetric> = {};
-
-      (data ?? []).forEach((r: any) => {
-        const exId = String(r.exercise_id ?? "");
-        if (!exId) return;
-
-        const w =
-          typeof r.weight === "number"
-            ? r.weight
-            : r.weight != null
-              ? Number(r.weight)
-              : null;
-        const reps =
-          typeof r.reps === "number"
-            ? r.reps
-            : r.reps != null
-              ? Number(r.reps)
-              : null;
-        const dist =
-          typeof r.distance === "number"
-            ? r.distance
-            : r.distance != null
-              ? Number(r.distance)
-              : null;
-        const tsec =
-          typeof r.time_seconds === "number"
-            ? r.time_seconds
-            : r.time_seconds != null
-              ? Number(r.time_seconds)
-              : null;
-
-        if (!next[exId]) next[exId] = {};
-
-        if (w != null) next[exId].weight = Math.max(next[exId].weight ?? 0, w);
-        if (reps != null)
-          next[exId].reps = Math.max(next[exId].reps ?? 0, reps);
-        if (dist != null)
-          next[exId].distance = Math.max(next[exId].distance ?? 0, dist);
-        if (tsec != null) {
-          const minutes = tsec / 60;
-          next[exId].time_minutes = Math.max(
-            next[exId].time_minutes ?? 0,
-            minutes,
-          );
-        }
-      });
-
-      setLastMap(next);
-    } catch (e: any) {
-      console.warn("get_last_exercise_session_sets failed:", e?.message ?? e);
-    }
-  }, [userId, allExerciseIds]);
-
+  const [metricsLoading, setMetricsLoading] = useState(false);
   useEffect(() => {
-    fetchLastMetrics();
-  }, [fetchLastMetrics]);
+    let active = true;
+    async function fetchLastMetrics() {
+      if (!userId || !allExerciseIds.length) { setMetricsLoading(false); return; }
+      setMetricsLoading(true);
+
+      try {
+        const { data, error } = await supabase.rpc(
+          "get_last_exercise_session_sets",
+          {
+            p_user_id: userId,
+            p_exercise_ids: allExerciseIds,
+          },
+        );
+
+        if (error) throw error;
+
+        const next: Record<string, LastMetric> = {};
+
+        (data ?? []).forEach((r: any) => {
+          const exId = String(r.exercise_id ?? "");
+          if (!exId) return;
+
+          const w =
+            typeof r.weight === "number"
+              ? r.weight
+              : r.weight != null
+                ? Number(r.weight)
+                : null;
+          const reps =
+            typeof r.reps === "number"
+              ? r.reps
+              : r.reps != null
+                ? Number(r.reps)
+                : null;
+          const dist =
+            typeof r.distance === "number"
+              ? r.distance
+              : r.distance != null
+                ? Number(r.distance)
+                : null;
+          const tsec =
+            typeof r.time_seconds === "number"
+              ? r.time_seconds
+              : r.time_seconds != null
+                ? Number(r.time_seconds)
+                : null;
+
+          if (!next[exId]) next[exId] = {};
+
+          if (w != null) next[exId].weight = Math.max(next[exId].weight ?? 0, w);
+          if (reps != null)
+            next[exId].reps = Math.max(next[exId].reps ?? 0, reps);
+          if (dist != null)
+            next[exId].distance = Math.max(next[exId].distance ?? 0, dist);
+          if (tsec != null) {
+            const minutes = tsec / 60;
+            next[exId].time_minutes = Math.max(
+              next[exId].time_minutes ?? 0,
+              minutes,
+            );
+          }
+        });
+
+        if (active) setLastMap(next);
+      } catch (e: any) {
+        console.warn("get_last_exercise_session_sets failed:", e?.message ?? e);
+      } finally {
+        if (active) setMetricsLoading(false);
+      }
+    }
+    void fetchLastMetrics();
+    return () => { active = false; };
+  }, [userId, allExerciseIds]);
 
   const findGoal = (exerciseId: string) =>
     localGoals.find((g) => String(g.exercise.id) === String(exerciseId));
@@ -407,6 +411,7 @@ export default function EditGoals() {
       >
         <View style={{ gap: 6 }}>
           <Text style={s.h1}>Choose your goals</Text>
+          {metricsLoading && <Text style={s.sub}>Loading your last logged sets…</Text>}
           <Text style={s.sub}>
             We’ll auto-fill the starting value from your last logged session
             where possible.
