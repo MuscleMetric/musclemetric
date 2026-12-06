@@ -1,10 +1,12 @@
 import { routeSlot } from "./workoutOutdoor";
-import type { LiveWorkoutDraft } from "@/app/features/workouts/live/state/types";
+import { selectedWorkoutRoutes } from "@/lib/workoutSaveIdentity";
 import { supabase } from "@/lib/supabase";
 import { saveRpcWorkout } from "@/lib/workoutSaveRpc";
 import { RUN_TYPE_LABELS } from "@/app/features/cardio/tracking/types";
 import { meters, routeExpired, splits, type Run } from "./runMetrics";
 import { listRuns, readRun, serialize, writeRun } from "./runStore";
+
+class RouteSyncError extends Error {}
 
 const iso = (ms: number) => new Date(ms).toISOString();
 const seconds = (ms: number) => Math.round(ms / 1000);
@@ -16,25 +18,15 @@ async function checkpoint(owner: string, id: string, patch: Partial<Pick<Run, "h
   });
 }
 
-export async function prepareWorkoutRoutes(draft: LiveWorkoutDraft) {
-  const ids = new Set(draft.exercises.flatMap(exercise => exercise.sets.map(set => set.gpsRecordingId).filter(Boolean)));
-  for (const run of await listRuns(draft.userId)) {
-    if (run.workoutSet?.draftId !== draft.draftId || run.historyId) continue;
-    const include = ids.has(run.id);
-    if (include !== !!run.workoutSaveRequested) {
-      await checkpoint(draft.userId, run.id, { workoutSaveRequested: include });
-    }
-  }
-}
-
 export async function saveRunHistory(owner: string, id: string) {
   const run = await readRun(owner, id);
   if (run.end === null || run.historyId) return;
   if (run.workoutSet) {
-    if (!run.workoutSaveRequested) return;
+    const selected = await selectedWorkoutRoutes(owner, run.workoutSet.draftId);
+    if (!(selected ? selected.includes(run.id) : run.workoutSaveRequested)) return;
     const parent = await supabase.from("workout_history").select("id").eq("user_id", owner)
       .eq("client_save_id", run.workoutSet.draftId).maybeSingle();
-    if (parent.error || !parent.data) throw Error("Workout save pending");
+    if (parent.error || !parent.data) throw new RouteSyncError("Workout history lookup pending");
     await checkpoint(owner, id, { historyId: parent.data.id });
     return;
   }
@@ -68,11 +60,17 @@ export function backupRoute(owner: string, id: string) {
   return upload;
 }
 
-export async function retryRunUploads(owner: string) {
+export async function retryRunUploads(owner: string, ids?: string[], onFailure?: (stage: string) => void) {
   let pending = false;
-  for (const run of await listRuns(owner)) {
-    if ((!run.workoutSet || run.workoutSaveRequested) && run.autoBackup && run.end !== null && !run.routeSynced && (!routeExpired(run.start) || !run.historyId)) {
-      try { await backupRoute(owner, run.id); } catch { pending = true; }
+  const runs = ids ? await Promise.all(ids.map(id => readRun(owner, id))) : await listRuns(owner);
+  for (const run of runs) {
+    if (run.autoBackup && run.end !== null && !run.routeSynced && (!routeExpired(run.start) || !run.historyId)) {
+      try {
+        await backupRoute(owner, run.id);
+      } catch (error) {
+        pending = true;
+        onFailure?.(error instanceof RouteSyncError ? error.message : "Route sync interrupted");
+      }
     }
   }
   return pending;
@@ -86,7 +84,7 @@ async function uploadRoute(owner: string, id: string) {
     ...(run.workoutSet ? { workout_slot: routeSlot(run.workoutSet.exerciseId, run.workoutSet.orderIndex, run.workoutSet.setNumber) } : {}),
     source: "gps", status: "paused", started_at: iso(run.start) };
   const parent = await supabase.from("cardio_recordings").upsert(header, { onConflict: "id", ignoreDuplicates: true });
-  if (parent.error) throw Error("Route backup unavailable");
+  if (parent.error) throw new RouteSyncError("Route header upload failed");
   for (let first = 0; first < run.points.length; first += 200) {
     const rows = run.points.slice(first, first + 200).map((p, i) => ({
       recording_id: id, point_index: first + i, recorded_at: iso(p.time),
@@ -95,7 +93,7 @@ async function uploadRoute(owner: string, id: string) {
       leg_index: p.leg, active_ms: Math.round(p.activeMs), cumulative_meters: p.meters,
     }));
     const batch = await supabase.from("cardio_route_points").upsert(rows, { onConflict: "recording_id,point_index", ignoreDuplicates: true });
-    if (batch.error) throw Error("Route backup incomplete");
+    if (batch.error) throw new RouteSyncError("GPS points upload failed");
   }
   const rows = splits(run).map((s, i) => ({
     recording_id: id, split_index: i + 1, distance_meters: s.distance,
@@ -104,12 +102,12 @@ async function uploadRoute(owner: string, id: string) {
   }));
   if (rows.length) {
     const batch = await supabase.from("cardio_splits").upsert(rows, { onConflict: "recording_id,split_index", ignoreDuplicates: true });
-    if (batch.error) throw Error("Split backup incomplete");
+    if (batch.error) throw new RouteSyncError("Split upload failed");
   }
   const finish = await supabase.from("cardio_recordings").update({
     status: "completed", run_type: run.type, effort_rpe: run.effort, completed_at: iso(run.end),
     distance_meters: meters(run), elapsed_seconds: seconds(run.end - run.start), moving_seconds: seconds(run.accumulatedMs),
   }).eq("id", id).eq("user_id", owner).select("id").single();
-  if (finish.error) throw Error("Route backup incomplete");
+  if (finish.error) throw new RouteSyncError("Route finalization failed");
   await checkpoint(owner, id, { routeSynced: true });
 }

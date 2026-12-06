@@ -5,8 +5,8 @@ import { Check, Share2 } from "lucide-react-native";
 import { Button } from "@/ui/buttons/Button";
 import { useAppTheme } from "@/lib/useAppTheme";
 
-type Props = { title: string; sets: number; exercises: number; onShare: () => void; onSkip: () => void };
-export default function WorkoutSavedScreen({ title, sets, exercises, onShare, onSkip }: Props) {
+type Props = { routeSyncPending?: boolean; title: string; sets: number; exercises: number; onShare: () => void; onSkip: () => void };
+export default function WorkoutSavedScreen({ routeSyncPending, title, sets, exercises, onShare, onSkip }: Props) {
   const { colors, typography, layout } = useAppTheme();
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
@@ -14,6 +14,7 @@ export default function WorkoutSavedScreen({ title, sets, exercises, onShare, on
         <View style={{ alignItems: "center", gap: layout.space.md }}>
           <View style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: colors.successBg, alignItems: "center", justifyContent: "center" }}><Check color={colors.success} size={36} /></View>
           <Text style={{ color: colors.success, fontFamily: typography.fontFamily.semibold, fontSize: typography.size.sub }}>Workout saved</Text>
+          {routeSyncPending && <Text accessibilityLiveRegion="polite" style={{ color: colors.textMuted }}>GPS sync pending. Reopen the app while online to retry.</Text>}
           <Text style={{ color: colors.text, fontFamily: typography.fontFamily.bold, fontSize: typography.size.h1, textAlign: "center" }}>You showed up. Share the effort.</Text>
           <Text style={{ color: colors.textMuted, fontFamily: typography.fontFamily.regular, fontSize: typography.size.body, lineHeight: typography.lineHeight.body, textAlign: "center" }}>Turn today’s session into a workout post. Your workout is already selected—just add a caption and choose who can see it.</Text>
         </View>

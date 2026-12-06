@@ -1,13 +1,15 @@
 import { supabase } from "@/lib/supabase";
 import { saveRpcWorkout } from "@/lib/workoutSaveRpc";
-import { readRun, writeRun } from "@/features/cardio/runStore";
-import { backupRoute, saveRunHistory } from "@/features/cardio/syncRun";
+import { selectedWorkoutRoutes } from "@/lib/workoutSaveIdentity";
+import { listRuns, readRun, writeRun } from "@/features/cardio/runStore";
+import { backupRoute, saveRunHistory, retryRunUploads } from "@/features/cardio/syncRun";
 import type { Run } from "@/features/cardio/runMetrics";
 
+jest.mock("@/lib/workoutSaveIdentity", () => ({ selectedWorkoutRoutes: jest.fn(async () => null) }));
 jest.mock("@/lib/supabase", () => ({ supabase: { from: jest.fn() } }));
 jest.mock("@/lib/workoutSaveRpc", () => ({ saveRpcWorkout: jest.fn() }));
 jest.mock("@/features/cardio/runStore", () => ({
-  readRun: jest.fn(), writeRun: jest.fn(), serialize: (op: () => unknown) => op(),
+  listRuns: jest.fn(), readRun: jest.fn(), writeRun: jest.fn(), serialize: (op: () => unknown) => op(),
 }));
 let run: Run;
 let failPoints = false;
@@ -25,6 +27,7 @@ beforeEach(() => {
   jest.mocked(saveRpcWorkout).mockResolvedValue({ workoutHistoryId: "history" });
   (supabase.from as jest.Mock).mockImplementation(table => {
     const query = { select: () => query, eq: () => query, single: () => ({ data: { id: "exercise" }, error: null }),
+      maybeSingle: () => ({ data: { id: "parent-history" }, error: null }),
       update: () => query,
       upsert: async (values: unknown) => {
         if (table === "cardio_route_points") batches.push(values);
@@ -69,5 +72,30 @@ test("finishing an outdoor set cannot create a standalone history record", async
   run.workoutSet = { draftId: "parent", exerciseId: "exercise", orderIndex: 0, setNumber: 1, name: "Outdoor Run" };
   await backupRoute("a", run.id);
   expect(saveRpcWorkout).not.toHaveBeenCalled();
+  expect(supabase.from).not.toHaveBeenCalled();
+});
+
+test("restart retries the confirmed set after upload failure without a per-run save flag", async () => {
+  run.autoBackup = true;
+  run.workoutSet = { draftId: "parent", exerciseId: "exercise", orderIndex: 0, setNumber: 1, name: "Outdoor Run" };
+  jest.mocked(selectedWorkoutRoutes).mockResolvedValue([run.id]);
+  jest.mocked(listRuns).mockImplementation(async () => [run]);
+  failPoints = true;
+  expect(await retryRunUploads("a")).toBe(true);
+  expect(run.historyId).toBe("parent-history");
+  expect(run.routeSynced).toBe(false);
+  failPoints = false;
+  expect(await retryRunUploads("a")).toBe(false);
+  expect(run.routeSynced).toBe(true);
+  expect(batches[1]).toEqual(batches[0]);
+  expect(saveRpcWorkout).not.toHaveBeenCalled();
+});
+
+test("a removed set stays excluded even if an older save attempt flagged it", async () => {
+  run.autoBackup = true;
+  run.workoutSet = { draftId: "parent", exerciseId: "exercise", orderIndex: 0, setNumber: 1, name: "Outdoor Run" };
+  run.workoutSaveRequested = true;
+  jest.mocked(selectedWorkoutRoutes).mockResolvedValue([]);
+  await backupRoute("a", run.id);
   expect(supabase.from).not.toHaveBeenCalled();
 });

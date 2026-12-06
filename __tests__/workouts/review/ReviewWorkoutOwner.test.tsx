@@ -12,6 +12,8 @@ jest.mock("@react-native-async-storage/async-storage", () => ({
   __esModule: true,
   default: { getAllKeys: jest.fn(), multiGet: jest.fn(), getItem: jest.fn(), setItem: jest.fn() },
 }));
+jest.mock("@sentry/react-native", () => ({ addBreadcrumb: jest.fn(), captureMessage: jest.fn() }));
+jest.mock("@/features/cardio/syncRun", () => ({ retryRunUploads: jest.fn() }));
 jest.mock("@/lib/supabase", () => ({
   supabase: { auth: { getUser: jest.fn() } },
 }));

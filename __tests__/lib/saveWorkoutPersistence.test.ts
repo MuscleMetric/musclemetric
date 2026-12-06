@@ -119,6 +119,17 @@ beforeEach(() => {
   });
 });
 
+it("persists the selected GPS IDs before sending the workout, without reading GPS points", async () => {
+  const args = liveArgs();
+  args.draft.exercises[0].sets[0].gpsRecordingId = "recorded-set";
+  const key = "mm:attemptedLiveDraftSave:" + args.draft.userId + ":" + args.draft.draftId;
+  (supabase.rpc as jest.Mock).mockImplementationOnce(async () => {
+    expect(AsyncStorage.setItem).toHaveBeenCalledWith(key, JSON.stringify(["recorded-set"]));
+    return { data: "saved-history", error: null };
+  });
+  await expect(saveCompletedWorkoutFromLiveDraft(args)).resolves.toEqual({ workoutHistoryId: "saved-history" });
+});
+
 it("saves both workout entry points through the same RPC with the same data contract", async () => {
   (supabase.rpc as jest.Mock).mockResolvedValue({ data: "history-123", error: null });
 
