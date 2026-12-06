@@ -1,4 +1,4 @@
-import { activeMs, appendFixes, bestSegment, legs, meters, splits, type Fix, type Run } from "@/features/cardio/runMetrics";
+import { activeMs, appendFixes, bestSegment, legs, meters, personalBestsForRun, splits, type Fix, type Run } from "@/features/cardio/runMetrics";
 
 export function draft(): Run {
   return { version: 1, id: "id", owner: "owner", start: 0, end: null, activeSince: 0, accumulatedMs: 0,
@@ -52,4 +52,12 @@ test("finds a faster subdistance inside a varied-pace run", () => {
   appendFixes(run, fixes, 300000);
   expect(bestSegment(run.points, 1000)).toBeCloseTo(140);
   expect(splits(run)[0].seconds).toBeCloseTo(220);
+});
+
+test("rides neither earn running PBs nor displace a later running PB", () => {
+  const run: Run = { ...draft(), start: 1000000, end: 1300000, bestSeconds: { 1000: 300 } };
+  const ride: Run = { ...run, start: 0, end: 150000, bestSeconds: { 1000: 150 },
+    workoutSet: { draftId: "draft", exerciseId: "cycle", name: "Outdoor Ride", orderIndex: 0, setNumber: 1 } };
+  expect(personalBestsForRun(ride, [])).toEqual([]);
+  expect(personalBestsForRun(run, [ride])).toEqual([{ distance: 1000, time: 300 }]);
 });

@@ -140,8 +140,18 @@ export function runBest(run: Run, distance: number) {
   return run.bestSeconds?.[distance] ?? bestSegment(run.points, distance);
 }
 
+export function isRunningExercise(name: string) {
+  return /\b(run(?:ning)?|jog(?:ging)?|sprint(?:ing)?)\b/i.test(name) || /^treadmill$/i.test(name.trim());
+}
+
+export function isRunningRecording(run: Run) {
+  // Standalone recordings are created by the dedicated Outdoor Run recorder.
+  return !run.workoutSet || isRunningExercise(run.workoutSet.name);
+}
+
 export function personalBestsForRun(run: Run, history: Run[]) {
-  const earlier = history.filter(r => r.end !== null && r.start < run.start);
+  if (!isRunningRecording(run)) return [];
+  const earlier = history.filter(r => isRunningRecording(r) && r.end !== null && r.start < run.start);
   return benchmarks.flatMap(distance => {
     const time = runBest(run, distance);
     if (time === null || earlier.some(r => {
