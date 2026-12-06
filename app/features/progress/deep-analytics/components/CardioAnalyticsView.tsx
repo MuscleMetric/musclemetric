@@ -1,8 +1,11 @@
 import React from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { useAppTheme } from '@/lib/useAppTheme';
 import type { CardioAnalytics, CardioSession } from '../types';
 import { cardioDistance, cardioPace, cardioTime, positiveNumber } from '../utils/cardioFormat';
+
+import { SessionMetricChart } from '../charts/SessionMetricChart';
+import { cardioHeadline } from '../utils/sessionHeadlines';
 
 type Props = { name: string; data?: CardioAnalytics; timezone?: string };
 type Metric = 'distance_km' | 'duration_seconds' | 'pace_seconds_per_km';
@@ -19,26 +22,19 @@ function CardioTrend({ title, subtitle, sessions, metric, format, timezone }: {
 }) {
   const { colors, typography, layout } = useAppTheme();
   const points = sessions.filter(session => positiveNumber(session[metric]) != null);
-  const max = Math.max(1, ...points.map(session => Number(session[metric])));
+  const pace = metric === 'pace_seconds_per_km';
+  const duration = metric === 'duration_seconds';
   return (
     <View style={{ padding: layout.space.lg, borderRadius: layout.radius.xl, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, gap: 12 }}>
       <Text style={{ color: colors.text, fontFamily: typography.fontFamily.bold, fontSize: 18 }}>{title}</Text>
       <Text style={{ color: colors.textMuted, fontSize: 13 }}>{subtitle}</Text>
-      {points.length === 0 ? <Text style={{ color: colors.textMuted }}>No valid entries for this metric yet.</Text> : (
-        <ScrollView horizontal showsHorizontalScrollIndicator>
-          <View style={{ flexDirection: 'row', gap: 12, alignItems: 'flex-end', paddingTop: 8 }}>
-            {points.map(session => (
-              <View key={session.session_id} accessible accessibilityLabel={`${sessionDate(session.completed_at, timezone)}: ${format(session[metric])}`} style={{ alignItems: 'center', width: 64, gap: 8 }}>
-                <Text style={{ color: colors.text, fontSize: 11 }}>{format(session[metric])}</Text>
-                <View style={{ height: 100, justifyContent: 'flex-end' }}>
-                  <View style={{ height: Math.max(2, Number(session[metric]) / max * 100), width: 30, borderRadius: 6, backgroundColor: colors.primary }} />
-                </View>
-                <Text style={{ color: colors.textMuted, fontSize: 11 }}>{sessionDate(session.completed_at, timezone)}</Text>
-              </View>
-            ))}
-          </View>
-        </ScrollView>
-      )}
+      <SessionMetricChart axis={pace ? "Pace (min/km) · faster at the top" : duration ? "Duration (min)" : "Distance (km)"}
+        mode={pace ? "pace" : "bars"} formatTick={pace ? v => cardioTime(v) : undefined}
+        points={points.map(s => ({
+          id: s.session_id, label: sessionDate(s.completed_at, timezone),
+          value: Number(s[metric]) / (duration ? 60 : 1),
+          detail: sessionDate(s.completed_at, timezone) + " · " + format(s[metric]),
+        }))} />
     </View>
   );
 }
@@ -71,6 +67,7 @@ export function CardioAnalyticsView({ name, data, timezone }: Props) {
         <Text style={styles.title}>{name}</Text>
         <Text style={styles.muted}>Cardio analytics · Last 365 days</Text>
       </View>
+      <Text style={styles.heading}>{cardioHeadline(data)}</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
         {stats.map(([label, value]) => (
           <View key={label} style={[styles.section, { flexGrow: 1, flexBasis: '44%' }]}>

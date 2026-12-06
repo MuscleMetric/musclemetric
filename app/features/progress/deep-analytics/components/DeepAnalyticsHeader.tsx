@@ -4,6 +4,8 @@ import { Text, View } from "react-native";
 import { useAppTheme } from "@/lib/useAppTheme";
 import type { DeepAnalyticsPayload } from "../types";
 
+import { strengthHeadline } from "../utils/sessionHeadlines";
+
 type Props = {
   payload: DeepAnalyticsPayload;
 };
@@ -28,10 +30,10 @@ export function DeepAnalyticsHeader({ payload }: Props) {
         style={{
           color: colors.textMuted,
           fontFamily: typography.fontFamily.regular,
-          fontSize: 14,
+          fontSize: 18,
         }}
       >
-        Logged trends · Estimated strength, volume and set summaries
+        {strengthHeadline(payload) ?? "Log a weighted set to start your history."}
       </Text>
     </View>
   );

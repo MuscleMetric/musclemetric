@@ -29,6 +29,8 @@ export type WorkoutDetailsPayload = {
       set_index: number | null;
       reps: number | null;
       weight: number | null;
+      distance_m?: number | null;
+      duration_seconds?: number | null;
       is_done: boolean | null;
     }>;
   }>;

@@ -6,9 +6,9 @@ import React, {
   useState,
   useRef,
 } from "react";
-import { Alert } from "react-native";
 import { useLocalSearchParams, router } from "expo-router";
 
+import { LoadingScreen, ErrorState } from "@/ui";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/lib/authContext";
 
@@ -49,6 +49,8 @@ export default function EditWorkoutRoute() {
     hydrateDraft,
   } = useWorkoutDraft(draftId) as any;
 
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [hydrating, setHydrating] = useState(true);
 
   useEffect(() => {
@@ -66,6 +68,7 @@ export default function EditWorkoutRoute() {
 
     async function load() {
       setHydrating(true);
+      setLoadError(null);
 
       try {
         const { data: w, error: wErr } = await supabase
@@ -123,7 +126,7 @@ export default function EditWorkoutRoute() {
         }
       } catch (e: any) {
         console.warn("edit workout hydrate error:", e);
-        Alert.alert("Couldn’t load workout", e?.message ?? "Please try again.");
+        if (!cancelled) setLoadError(e?.message ?? "Please try again.");
       } finally {
         if (!cancelled) setHydrating(false);
       }
@@ -134,7 +137,7 @@ export default function EditWorkoutRoute() {
     return () => {
       cancelled = true;
     };
-  }, [workoutId, userId, draftId, hydrateDraft]);
+  }, [workoutId, userId, draftId, hydrateDraft, attempt]);
 
   const isUuid = (s: string) =>
     /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
@@ -189,40 +192,9 @@ export default function EditWorkoutRoute() {
 
   if (!userId) return null;
 
-  // You can choose to block rendering while hydrating;
-  // leaving it visible is fine but user may see empty then pop in.
-  if (hydrating) {
-    return (
-      <WorkoutEditorScreen
-        mode="edit"
-        userId={String(userId)}
-        draft={draft}
-        setTitle={setTitle}
-        setNote={setNote}
-        addExercises={addExercises}
-        removeExercise={removeExercise}
-        toggleFavourite={toggleFavourite}
-        setExerciseNote={setExerciseNote}
-        toggleDropset={toggleDropset}
-        setSupersetGroup={setSupersetGroup}
-        markSavedNow={markSavedNow}
-        onSave={onSave}
-        onDelete={onDelete}
-        onAfterSave={({ workoutId }, mode) => {
-          if (mode === "save_start") {
-            router.replace({
-              pathname: "/features/workouts/live",
-              params: { workoutId },
-            } as any);
-          } else {
-            router.replace({
-              pathname: "/features/workouts",
-            } as any);
-          }
-        }}
-      />
-    );
-  }
+  if (!workoutId) return <ErrorState title="Workout unavailable" message="Open a workout from the Workouts tab." />;
+  if (hydrating) return <LoadingScreen message="Opening your workout…" />;
+  if (loadError) return <ErrorState title="Couldn’t load workout" message={loadError} onRetry={() => setAttempt(n => n + 1)} />;
 
   return (
     <WorkoutEditorScreen

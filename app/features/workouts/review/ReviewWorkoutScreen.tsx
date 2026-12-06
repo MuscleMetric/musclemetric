@@ -23,6 +23,8 @@ import { useReviewData } from "./useReviewData";
 
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
+import * as Sentry from "@sentry/react-native";
+import { retryRunUploads } from "@/features/cardio/syncRun";
 import WorkoutSavedScreen from "@/features/workoutShare/WorkoutSavedScreen";
 
 import { log } from "@/lib/logger";
@@ -35,7 +37,7 @@ import {
 } from "@/lib/saveWorkout";
 import { clearAllMmLiveDraftKeysForUser } from "../live/persist/mmLocal";
 import { pauseLivePersist } from "../live/persist/persistControl";
-import { liveWorkoutClientSaveId, assertCurrentWorkoutOwner } from "@/lib/workoutSaveIdentity";
+import { liveWorkoutClientSaveId, assertCurrentWorkoutOwner, workoutRouteIds } from "@/lib/workoutSaveIdentity";
 
 type Params = { workoutId?: string; planWorkoutId?: string };
 
@@ -82,6 +84,7 @@ async function dumpLiveStorage(label: string, userId: string) {
 }
 
 export default function ReviewWorkoutScreen() {
+  const [routeSyncPending, setRouteSyncPending] = useState(false);
   const { colors, layout } = useAppTheme();
   const { userId } = useAuth();
   const params = useLocalSearchParams<Params>();
@@ -190,6 +193,13 @@ export default function ReviewWorkoutScreen() {
                   draft.planWorkoutId ?? planWorkoutId ?? undefined,
               });
               completedWorkoutId = saved.workoutHistoryId;
+              const routeIds = workoutRouteIds(draft);
+              if (routeIds.length) {
+                setRouteSyncPending(true);
+                void retryRunUploads(uid, routeIds, stage => {
+                  Sentry.captureMessage(stage, { level: "warning", tags: { area: "workout_route_sync" } });
+                }).then(setRouteSyncPending).catch(() => Sentry.captureMessage("Workout saved but local GPS lookup failed", "warning"));
+              }
               // ✅ only clear AFTER successful save
               log("[resume-debug] save succeeded -> clearing…", {
                 uid,
@@ -233,6 +243,7 @@ export default function ReviewWorkoutScreen() {
                 setSavedWorkoutId(completedWorkoutId);
                 return;
               }
+              Sentry.addBreadcrumb({ category: "workout.save", message: "Workout confirmation failed before acknowledgement", level: "error" });
               Alert.alert(
                 "Save failed",
                 e?.message ?? "Something went wrong while saving.",
@@ -248,7 +259,7 @@ export default function ReviewWorkoutScreen() {
   }
 
   if (savedWorkoutId && draft && vm) {
-    return <WorkoutSavedScreen title={draft.title} sets={vm.summary.setsCompleted} exercises={vm.summary.exercisesWithCompletedSets}
+    return <WorkoutSavedScreen routeSyncPending={routeSyncPending} title={draft.title} sets={vm.summary.setsCompleted} exercises={vm.summary.exercisesWithCompletedSets}
       onSkip={() => router.replace("/")}
       onShare={() => router.replace({ pathname: "/features/social/create", params: { type: "workout", workoutHistoryId: savedWorkoutId, source: "workout_complete" } })} />;
   }

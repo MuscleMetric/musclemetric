@@ -4,7 +4,9 @@ import { useAppTheme } from "@/lib/useAppTheme";
 import type { WorkoutDetailsPayload } from "./types";
 import { fmtTs, fmtInt } from "../utils/format";
 
-function formatSetLine(s: {
+import { cardioDistance, cardioPace, cardioTime, positiveNumber } from "@/app/features/progress/deep-analytics/utils/cardioFormat";
+
+export function formatSetLine(s: {
   weight?: number | null;
   reps?: number | null;
   duration_seconds?: number | null;
@@ -12,11 +14,13 @@ function formatSetLine(s: {
 }) {
   const hasWeight = typeof s.weight === "number" && Number.isFinite(s.weight);
   const hasReps = typeof s.reps === "number" && Number.isFinite(s.reps);
-  const hasDuration =
-    typeof s.duration_seconds === "number" &&
-    Number.isFinite(s.duration_seconds);
-  const hasDistance =
-    typeof s.distance_m === "number" && Number.isFinite(s.distance_m);
+  const seconds = positiveNumber(s.duration_seconds);
+  const metres = positiveNumber(s.distance_m);
+  const km = metres === null ? null : metres / 1000;
+  if (seconds || km) {
+    return [km && cardioDistance(km), seconds && cardioTime(seconds),
+      km && seconds && cardioPace(seconds / km)].filter(Boolean).join(" · ");
+  }
 
   if (hasWeight && hasReps) {
     return `${fmtInt(s.weight ?? 0)} kg × ${fmtInt(s.reps ?? 0)}`;
@@ -24,18 +28,6 @@ function formatSetLine(s: {
 
   if (hasReps) {
     return `${fmtInt(s.reps ?? 0)} reps`;
-  }
-
-  if (hasDuration && hasDistance) {
-    return `${fmtInt(s.duration_seconds ?? 0)} sec • ${fmtInt(s.distance_m ?? 0)} m`;
-  }
-
-  if (hasDuration) {
-    return `${fmtInt(s.duration_seconds ?? 0)} sec`;
-  }
-
-  if (hasDistance) {
-    return `${fmtInt(s.distance_m ?? 0)} m`;
   }
 
   return "Logged set";

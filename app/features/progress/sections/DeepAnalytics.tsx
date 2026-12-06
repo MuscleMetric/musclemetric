@@ -7,6 +7,7 @@ import { Screen, ScreenHeader, LoadingScreen, ErrorState, Icon } from "@/ui";
 import { useAppTheme } from "@/lib/useAppTheme";
 
 import type { DeepAnalyticsPayload } from "../deep-analytics/types";
+import { loadRunTypes } from "../deep-analytics/utils/loadRunTypes";
 import { generatePrimaryInsight } from "../deep-analytics/utils/deepAnalyticsInsights";
 import { CardioAnalyticsView } from "../deep-analytics/components/CardioAnalyticsView";
 
@@ -82,7 +83,8 @@ export default function DeepAnalytics({
         setErrorMessage(error.message);
         setPayload(null);
       } else {
-        setPayload(normalizePayload(data));
+        const next = normalizePayload(data);
+        setPayload(await loadRunTypes(next).catch(() => next));
       }
 
       setLoading(false);
@@ -137,13 +139,13 @@ export default function DeepAnalytics({
         ) : <>
         <DeepAnalyticsHeader payload={payload} />
 
+        <StrengthOverTimeSection payload={payload} />
+
         <DeepAnalyticsStatCards payload={payload} />
 
-        <DeepAnalyticsInsightCard insight={insight} />
+        {(payload.charts.progress_over_time?.length ?? 0) >= 3 && <DeepAnalyticsInsightCard insight={insight} />}
 
         <DeepAnalyticsFormulaCard />
-
-        <StrengthOverTimeSection payload={payload} />
 
         <VolumeTrendSection payload={payload} />
 

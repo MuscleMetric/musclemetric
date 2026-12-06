@@ -60,38 +60,6 @@ function workoutsBand(n: number): { label: string; tone: Tone; hint: string } {
   };
 }
 
-function volumeBand(avgVol: number): { label: string; tone: Tone; hint: string } {
-  if (avgVol >= 10000) {
-    return {
-      label: "Higher logged volume",
-      tone: "success",
-      hint: "Average logged volume per workout is higher in this period.",
-    };
-  }
-
-  if (avgVol >= 5000) {
-    return {
-      label: "Moderate logged volume",
-      tone: "neutral",
-      hint: "Average logged volume per workout is in the middle range.",
-    };
-  }
-
-  if (avgVol > 0) {
-    return {
-      label: "Lower logged volume",
-      tone: "warning",
-      hint: "Average logged volume per workout is lower in this period.",
-    };
-  }
-
-  return {
-    label: "No volume data",
-    tone: "neutral",
-    hint: "Volume appears after logged weighted sets.",
-  };
-}
-
 function toneChipStyle(colors: any, tone: Tone) {
   const base = {
     paddingHorizontal: 10,
@@ -172,12 +140,12 @@ export default function MomentumHeroSection({
   const volPrev = momentum.volume_prev_30d ?? 0;
 
   const wDelta = useMemo(() => formatDeltaInt(w, wPrev), [w, wPrev]);
-  const wPct = useMemo(() => pctChange(w, wPrev), [w, wPrev]);
   const volPct = useMemo(() => pctChange(vol, volPrev), [vol, volPrev]);
 
   const workouts = useMemo(() => workoutsBand(w), [w]);
-  const avgVol = w > 0 ? vol / w : 0;
-  const volume = useMemo(() => volumeBand(avgVol), [avgVol]);
+  const km = (value: number) => value.toLocaleString("en-GB", { maximumFractionDigits: 2 }) + " km";
+  const runKm = momentum.running_km_30d;
+  const prevKm = momentum.running_km_prev_30d;
 
   return (
     <ProgressSection>
@@ -226,7 +194,7 @@ export default function MomentumHeroSection({
           value={`${w}`}
           sub={
             wPrev > 0
-              ? `${wDelta ?? "—"} (${formatPercentDelta(wPct)}) vs previous 30d`
+              ? `${wDelta ?? "—"} vs previous 30d`
               : "First 30-day comparison period"
           }
           meaning="Shows the number of workouts logged in this period."
@@ -242,7 +210,7 @@ export default function MomentumHeroSection({
               : "First 30-day comparison period"
           }
           meaning="Volume is calculated from logged weight and reps."
-          tone={volume.tone}
+          tone="neutral"
         />
       </View>
 
@@ -259,14 +227,14 @@ export default function MomentumHeroSection({
           gap: 10,
         }}
       >
-        <Icon name="flash" size={18} color={colors.text} />
+        <Icon name="walk-outline" size={18} color={colors.text} />
 
         <View style={{ flex: 1 }}>
           <Text style={{ color: colors.text, fontWeight: "900" }}>
-            {volume.label}
+            Running distance (30d) · {km(runKm)}
           </Text>
           <Text style={{ color: colors.textMuted }}>
-            Avg logged volume per workout: {formatKg(avgVol)} · {volume.hint}
+            {km(prevKm)} in the previous 30 days{prevKm > 0 ? " · " + formatPercentDelta(pctChange(runKm, prevKm)) : ""}
           </Text>
         </View>
       </View>

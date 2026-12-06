@@ -54,12 +54,26 @@ const attemptedDraftKey = (userId: string, draftId: string) =>
   `mm:attemptedLiveDraftSave:${userId}:${draftId}`;
 
 /** Persist before issuing a save RPC so a crash cannot hide an ambiguous save. */
-export async function markLiveDraftSaveAttempt(userId: string, draftId: string): Promise<void> {
-  await AsyncStorage.setItem(attemptedDraftKey(userId, draftId), "1");
+export function workoutRouteIds(draft: LiveWorkoutDraft): string[] {
+  return draft.exercises.flatMap(exercise =>
+    exercise.sets.flatMap(set => set.gpsRecordingId ? [set.gpsRecordingId] : []));
+}
+
+export async function markLiveDraftSaveAttempt(userId: string, draftId: string, routeIds: string[] = []): Promise<void> {
+  await AsyncStorage.setItem(attemptedDraftKey(userId, draftId), JSON.stringify(routeIds));
 }
 
 export async function markLiveDraftCompleted(userId: string, draftId: string): Promise<void> {
   await AsyncStorage.setItem(completedDraftKey(userId, draftId), "1");
+}
+
+// Older versions stored "1" and kept the selection on each recording.
+export async function selectedWorkoutRoutes(userId: string, draftId: string): Promise<string[] | null> {
+  const value = await AsyncStorage.getItem(attemptedDraftKey(userId, draftId));
+  if (value === null || value === "1") return null;
+  const ids = JSON.parse(value);
+  if (!Array.isArray(ids) || !ids.every(id => typeof id === "string")) throw Error("Invalid saved route selection");
+  return ids;
 }
 
 /**

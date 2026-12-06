@@ -4,11 +4,13 @@
     "slug": "musclemetric",
     "scheme": "musclemetric",
     "ios": {
+      "userInterfaceStyle": "automatic",
       "bundleIdentifier": "com.musclemetric.app",
+      "buildNumber": "48",
       "usesAppleSignIn": true,
       "supportsTablet": false
     },
-    "version": "1.0.4",
+    "version": "1.1.0",
     "newArchEnabled": true,
     "experiments": {
       "typedRoutes": false,
@@ -43,7 +45,16 @@
     "plugins": [
       "expo-notifications",
       "expo-apple-authentication",
-      "expo-web-browser"
+      "expo-web-browser",
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": "Allow MuscleMetric to keep measuring your run when your iPhone is locked or you switch apps.",
+          "locationWhenInUsePermission": "MuscleMetric uses your precise location to measure distance and record the route of an outdoor run you start.",
+          "locationAlwaysPermission": "Allow MuscleMetric to keep measuring your run when your iPhone is locked or you switch apps.",
+          "isIosBackgroundLocationEnabled": true
+        }
+      ]
     ],
     "android": {
       "package": "com.musclemetric.app"
