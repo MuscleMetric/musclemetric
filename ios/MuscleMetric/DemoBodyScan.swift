@@ -50,6 +50,7 @@ private final class ScanController: UIViewController, ARSCNViewDelegate {
   private let worker = DispatchQueue(label: "musclemetric.demo.depth", qos: .userInitiated)
   private let sampler = BodySliceSampler()
   private var timer: Timer?
+  private var previousIdleTimerSetting: Bool?
   private var reading = false
   private var finished = false
   private var closing = false
@@ -62,13 +63,14 @@ private final class ScanController: UIViewController, ARSCNViewDelegate {
   private var frontWidth = 0.0
   private var rows: [[String: Any]] = []
   private var audioSettings: (AVAudioSession.Category, AVAudioSession.Mode, AVAudioSession.CategoryOptions)?
-  private let names = ["Front", "Side", "Back", "Other side"]
+  private let names = ["Front", "Left side", "Back", "Right side"]
   private let instructions = [
-    "Step back and face the rear camera. Keep your whole body in view.",
-    "Turn a quarter turn to your right. Hold still sideways.",
-    "Turn right again until your back faces the phone. Hold still.",
-    "Turn right one more time. Hold still on your other side."
+    "Step back and face the rear camera. Leave a hand's width between your hands and hips.",
+    "Turn a quarter turn to your right. Left shoulder towards the phone. Hands on opposite shoulders. Elbows up to chest height. Hold still.",
+    "Turn right another quarter turn. Back to the phone. Lower your arms, a hand's width from your hips. Hold still.",
+    "Turn right one last quarter turn. Right shoulder towards the phone. Hands on opposite shoulders. Elbows up to chest height. Hold still."
   ]
+  private var isSide: Bool { rows.count == 1 || rows.count == 3 }
 
   override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .portrait }
   override var preferredInterfaceOrientationForPresentation: UIInterfaceOrientation { .portrait }
@@ -116,14 +118,23 @@ private final class ScanController: UIViewController, ARSCNViewDelegate {
   override func viewDidLayoutSubviews() {
     super.viewDidLayoutSubviews()
     let path = UIBezierPath()
-    let side = rows.count == 1 || rows.count == 3
-    let points: [(CGFloat, CGFloat)] = [(0,0.19),(0.06,0.19),(0.08,0.23),(0.06,0.28),
+    let front: [(CGFloat, CGFloat)] = [(0,0.19),(0.06,0.19),(0.08,0.23),(0.06,0.28),
       (0.14,0.30),(0.18,0.48),(0.16,0.51),(0.11,0.37),(0.095,0.48),
       (0.12,0.55),(0.10,0.83),(0.04,0.83),(0,0.59),(-0.04,0.83),(-0.10,0.83),
       (-0.12,0.55),(-0.095,0.48),(-0.11,0.37),(-0.16,0.51),(-0.18,0.48),
       (-0.14,0.30),(-0.06,0.28),(-0.08,0.23),(-0.06,0.19)]
+    // First turn faces screen left in the unmirrored rear camera preview.
+    let profile: [(CGFloat, CGFloat)] = [
+      (0,0.19), (0.06,0.20), (0.06,0.27), (0.09,0.31), (0.08,0.46),
+      (0.11,0.53), (0.06,0.69), (0.05,0.83), (-0.09,0.83), (-0.09,0.81),
+      (-0.025,0.79), (-0.055,0.66), (-0.08,0.50), (-0.08,0.40),
+      (-0.15,0.38), (-0.15,0.34), (-0.04,0.29), (-0.04,0.27), (-0.08,0.26),
+      (-0.08,0.24), (-0.10,0.24), (-0.06,0.20)
+    ]
+    let points = isSide ? profile : front
+    let direction: CGFloat = rows.count == 3 ? -1 : 1
     for (i, point) in points.enumerated() {
-      let p = CGPoint(x: view.bounds.width * (0.5 + point.0 * (side ? 0.70 : 1)),
+      let p = CGPoint(x: view.bounds.width * (0.5 + point.0 * direction),
                       y: view.bounds.height * point.1)
       if i == 0 { path.move(to: p) } else { path.addLine(to: p) }
     }
@@ -144,6 +155,8 @@ private final class ScanController: UIViewController, ARSCNViewDelegate {
     }
     let config = ARWorldTrackingConfiguration()
     config.frameSemantics.insert(.sceneDepth)
+    previousIdleTimerSetting = UIApplication.shared.isIdleTimerDisabled
+    UIApplication.shared.isIdleTimerDisabled = true
     camera.session.run(config)
     beginStage()
     timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in self?.tick() }
@@ -161,6 +174,7 @@ private final class ScanController: UIViewController, ARSCNViewDelegate {
     stageStart = CACurrentMediaTime()
     readyAfter = stageStart + (rows.isEmpty ? 5 : 3)
     hold.removeAll()
+    outline.strokeColor = UIColor.white.cgColor
     let text = instructions[rows.count]
     status.text = "\(rows.count + 1) of 4 · \(names[rows.count])\n\(text)"
     speak(text)
@@ -173,7 +187,9 @@ private final class ScanController: UIViewController, ARSCNViewDelegate {
     if now - stageStart > 65 {
       stopWithMessage("This view could not be captured. Return to the phone and try again."); return
     }
-    guard !reading, let frame = camera.session.currentFrame, frame.timestamp != lastFrame else { return }
+    // Give the person time to hear the entire turn and arm instruction.
+    guard !speech.isSpeaking, !reading, let frame = camera.session.currentFrame,
+          frame.timestamp != lastFrame else { return }
     if lastFrame >= 0 && frame.timestamp - lastFrame > 1 { hold.removeAll() }
     lastFrame = frame.timestamp
     reading = true
@@ -204,9 +220,13 @@ private final class ScanController: UIViewController, ARSCNViewDelegate {
     // views. Facing direction still relies on following the spoken sequence.
     if !rows.isEmpty {
       let ratio = measure.poseWidth / frontWidth
-      let side = rows.count % 2 == 1
-      if (side && ratio > 0.88) || (!side && !(0.85...1.16).contains(ratio)) {
-        adjust(side ? "Turn fully sideways to the phone." : "Turn until your back faces the phone.")
+      if isSide && ratio > 0.88 {
+        let shoulder = rows.count == 1 ? "left" : "right"
+        adjust("Point your \(shoulder) shoulder at the phone. Keep your hands on opposite shoulders and your elbows at chest height.")
+        return
+      }
+      if !isSide && !(0.85...1.16).contains(ratio) {
+        adjust("Face directly away from the phone. Let both arms hang slightly out from your hips.")
         return
       }
     }
@@ -229,7 +249,11 @@ private final class ScanController: UIViewController, ARSCNViewDelegate {
       return median(values)
     }
     let waist = accepted(hold.compactMap { $0.waist }), hip = accepted(hold.compactMap { $0.hip })
-    guard waist != nil || hip != nil else { adjust("Separate your arms from your waist and hold still."); return }
+    guard waist != nil || hip != nil else {
+      adjust(isSide ? "Keep your elbows up at chest height and hold still."
+                    : "Keep your hands a hand's width from your hips and hold still.")
+      return
+    }
     if rows.isEmpty { frontWidth = median(hold.map { $0.poseWidth }) }
     rows.append(["waist": waist.map { NSNumber(value: $0) } as Any? ?? NSNull(),
                  "hip": hip.map { NSNumber(value: $0) } as Any? ?? NSNull()])
@@ -243,6 +267,10 @@ private final class ScanController: UIViewController, ARSCNViewDelegate {
 
   private func finishCapture() {
     finished = true
+    if let previous = previousIdleTimerSetting {
+      UIApplication.shared.isIdleTimerDisabled = previous
+      previousIdleTimerSetting = nil
+    }
     timer?.invalidate()
     timer = nil
     camera.session.pause()

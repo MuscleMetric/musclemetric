@@ -66,7 +66,7 @@ final class BodySliceSampler {
         minY = min(minY, y); maxY = max(maxY, y)
       }
     }
-    guard maxX > minX, maxY > minY else { return .adjust("Face the rear camera and step into view.") }
+    guard maxX > minX, maxY > minY else { return .adjust("Step back into view of the rear camera.") }
     let transform = frame.displayTransform(for: .portrait, viewportSize: viewport)
     let raw = CGRect(x: CGFloat(minX) / CGFloat(w), y: CGFloat(minY) / CGFloat(h),
                      width: CGFloat(maxX - minX + 1) / CGFloat(w), height: CGFloat(maxY - minY + 1) / CGFloat(h))
@@ -90,34 +90,58 @@ final class BodySliceSampler {
       guard confidenceBytes[dy * cStride + dx] >= 1, z.isFinite, z > 0.5, z < 4.5 else { return nil }
       return z
     }
-    let centreY = (minY + maxY) / 2
-    let midX = (minX + maxX) / 2
-    guard let z = distance(x: midX, y: centreY) else {
-      return .adjust("Keep one person centred with clear space around you.")
+    // A raised elbow can shift the midpoint of the full silhouette. Centre
+    // the measurement on the torso instead, using the same row as the slice.
+    func row(_ fraction: Double) -> Int {
+      minX + Int(Double(maxX - minX) * fraction)
     }
-    // Contiguous centre run excludes detached arms. Reject mixed foreground
-    // and background depth at the edges. Width is a projected metric chord.
+    func centralRun(_ x: Int) -> ClosedRange<Int>? {
+      let centre = (minY + maxY) / 2
+      guard foreground(x, centre) else { return nil }
+      var left = centre, right = centre
+      while left > minY && foreground(x, left - 1) { left -= 1 }
+      while right < maxY && foreground(x, right + 1) { right += 1 }
+      return right - left >= 8 ? left...right : nil
+    }
+    func centreDepth(at fraction: Double) -> Float? {
+      let x = row(fraction)
+      guard let run = centralRun(x) else { return nil }
+      return distance(x: x, y: (run.lowerBound + run.upperBound) / 2)
+    }
+    let depthCue = "I can't get a steady depth reading. Stay in this pose and hold still."
+    guard let z = centreDepth(at: 0.40) ?? centreDepth(at: 0.48) else {
+      return .adjust(depthCue)
+    }
     let fy = Double(camera.intrinsics.columns.1.y) * Double(h) / Double(camera.imageResolution.height)
+    // Shoulders only indicate rotation. At the old chest slice, folded arms
+    // can obscure both depth edges even with a clear waist and hips.
+    let shoulders = [0.18, 0.19, 0.20].compactMap { fraction -> Double? in
+      let x = row(fraction)
+      guard let first = (minY...maxY).first(where: { foreground(x, $0) }),
+            let last = (minY...maxY).last(where: { foreground(x, $0) }) else { return nil }
+      return Double(last - first + 1) * Double(z) / fy
+    }.sorted()
+    guard shoulders.count >= 2 else { return .adjust("Keep both shoulders in view and look straight ahead.") }
+    let poseWidth = shoulders[shoulders.count / 2]
+
+    // Use the silhouette for the outline and confidence-filtered interior
+    // samples for scale. Never substitute shoulder width for a measurement.
     func width(at fraction: Double) -> Double? {
-      let x0 = minX + Int(Double(maxX - minX) * fraction)
+      let x0 = row(fraction)
       var widths: [Double] = []
       for x in max(0, x0 - 1)...min(w - 1, x0 + 1) {
-        guard foreground(x, centreY) else { continue }
-        var left = centreY, right = centreY
-        while left > 0 && foreground(x, left - 1) { left -= 1 }
-        while right < h - 1 && foreground(x, right + 1) { right += 1 }
-        guard right - left >= 8, let z1 = distance(x: x, y: left + 2),
-              let z2 = distance(x: x, y: right - 2),
+        guard let run = centralRun(x) else { continue }
+        let inset = max(2, run.count / 8)
+        guard let z1 = distance(x: x, y: run.lowerBound + inset),
+              let z2 = distance(x: x, y: run.upperBound - inset),
               abs(z1 - z2) < 0.18, abs(z1 - z) < 0.35, abs(z2 - z) < 0.35 else { continue }
-        let chord = Double(right - left + 1) * Double((z1 + z2) / 2) / fy
+        let chord = Double(run.count) * Double((z1 + z2) / 2) / fy
         if chord > 0.09 && chord < 0.85 { widths.append(chord) }
       }
       return widths.count >= 2 ? widths.sorted()[widths.count / 2] : nil
     }
     let waist = width(at: 0.40), hip = width(at: 0.48)
-    guard waist != nil || hip != nil, let poseWidth = width(at: 0.24) else {
-      return .adjust("Hold still, with your arms slightly clear of your torso.")
-    }
+    guard waist != nil || hip != nil else { return .adjust(depthCue) }
     return .measured(BodySlice(waist: waist, hip: hip, centre: CGPoint(x: box.midX, y: box.midY),
                                distance: z, poseWidth: poseWidth))
   }

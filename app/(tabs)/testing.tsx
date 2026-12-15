@@ -42,8 +42,14 @@ export default function Testing() {
       <Text accessibilityRole="header" style={{ color: colors.text, fontSize: 27, fontWeight: "700" }}>LiDAR body scan</Text>
       <Text style={{ color: colors.text }}>
         Stand the phone upright at waist height, rear camera facing you, with space for your whole body.
-        Turn up the volume. Start the scan, step back and follow the voice. Keep your feet in place and
-        leave a gap between your arms and waist.
+        Turn up the volume. Step back and turn a quarter turn to your right each time the voice asks.
+      </Text>
+      <Text style={{ color: colors.text }}>
+        Front and back · Let your arms hang a hand’s width away from your hips.
+      </Text>
+      <Text style={{ color: colors.text }}>
+        Side views · Put each hand on the opposite shoulder. Lift your elbows to chest height so
+        the camera can see your waist. Keep looking straight ahead.
       </Text>
       <Text style={{ color: colors.textMuted }}>Four views estimate waist and hip at fixed heights. Camera frames stay on this phone. Results last for this visit to Testing.</Text>
       {scanner ? (
