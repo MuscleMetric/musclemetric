@@ -28,6 +28,11 @@ jobs:
       EXPO_PUBLIC_TESTING: ${{ github.ref == 'refs/heads/demo/testing' && '1' || '0' }}
     steps:
       - uses: actions/checkout@v7
+      - name: Test scan pose checks and voice prompts
+        if: github.ref == 'refs/heads/demo/testing'
+        run: |
+          swiftc ios/MuscleMetric/ScanGuidance.swift ios/ScanTests/main.swift -o "$RUNNER_TEMP/scan-tests"
+          "$RUNNER_TEMP/scan-tests"
       - uses: actions/setup-node@v7
         with:
           node-version: 22

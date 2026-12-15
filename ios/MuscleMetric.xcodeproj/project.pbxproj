@@ -31,6 +31,7 @@
 		8951D2AA88844382BE045000 /* DemoBodyScanBridge.m in Sources */ = {isa = PBXBuildFile; fileRef = 63247E012E02420DBF12C564 /* DemoBodyScanBridge.m */; };
 		C140317A4AA047C5B1BEB80E /* DemoBodyScan.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD4356F928AE4A0DAD0FD641 /* DemoBodyScan.swift */; };
 		CDEEFF591A50458383FB1EE6 /* BodySliceSampler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77D05DE4ADAA45A4934220A4 /* BodySliceSampler.swift */; };
+		3000942A2BDF4A44B75D79EB /* ScanGuidance.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72BFC757DDF747DFB48881D4 /* ScanGuidance.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -95,6 +96,7 @@
 		63247E012E02420DBF12C564 /* DemoBodyScanBridge.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; name = DemoBodyScanBridge.m; path = MuscleMetric/DemoBodyScanBridge.m; sourceTree = "<group>"; };
 		DD4356F928AE4A0DAD0FD641 /* DemoBodyScan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = DemoBodyScan.swift; path = MuscleMetric/DemoBodyScan.swift; sourceTree = "<group>"; };
 		77D05DE4ADAA45A4934220A4 /* BodySliceSampler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = BodySliceSampler.swift; path = MuscleMetric/BodySliceSampler.swift; sourceTree = "<group>"; };
+		72BFC757DDF747DFB48881D4 /* ScanGuidance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ScanGuidance.swift; path = MuscleMetric/ScanGuidance.swift; sourceTree = "<group>"; };
 		F11748442D0722820044C1D9 /* MuscleMetric-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = "MuscleMetric-Bridging-Header.h"; path = "MuscleMetric/MuscleMetric-Bridging-Header.h"; sourceTree = "<group>"; };
 		F71FADBCAAD99B130A9BED39 /* libPods-MuscleMetric.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = "libPods-MuscleMetric.a"; sourceTree = BUILT_PRODUCTS_DIR; };
 		FCA3278C7BFE45C3A76D5DF2 /* Date+toTimerInterval.swift */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 4; includeInIndex = 0; lastKnownFileType = sourcecode.swift; path = "Date+toTimerInterval.swift"; sourceTree = "<group>"; };
@@ -169,6 +171,7 @@
 				63247E012E02420DBF12C564 /* DemoBodyScanBridge.m */,
 				DD4356F928AE4A0DAD0FD641 /* DemoBodyScan.swift */,
 				77D05DE4ADAA45A4934220A4 /* BodySliceSampler.swift */,
+				72BFC757DDF747DFB48881D4 /* ScanGuidance.swift */,
 				F11748442D0722820044C1D9 /* MuscleMetric-Bridging-Header.h */,
 				BB2F792B24A3F905000567C9 /* Supporting */,
 				13B07FB51A68108700A75B9A /* Images.xcassets */,
@@ -558,6 +561,7 @@
 				8951D2AA88844382BE045000 /* DemoBodyScanBridge.m in Sources */,
 				C140317A4AA047C5B1BEB80E /* DemoBodyScan.swift in Sources */,
 				CDEEFF591A50458383FB1EE6 /* BodySliceSampler.swift in Sources */,
+				3000942A2BDF4A44B75D79EB /* ScanGuidance.swift in Sources */,
 				631C828DCFEDEB12A8A2A9DD /* ExpoModulesProvider.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

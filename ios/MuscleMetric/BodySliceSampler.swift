@@ -6,7 +6,7 @@ struct BodySlice {
   let hip: Double?
   let centre: CGPoint
   let distance: Float
-  let poseWidth: Double
+  let pose: ScanPose
 }
 
 enum BodySample {
@@ -25,6 +25,22 @@ final class BodySliceSampler {
   }()
 
   private let peopleRequest = VNDetectHumanRectanglesRequest()
+
+  private let poseRequest = VNDetectHumanBodyPoseRequest()
+
+  private func pose(in handler: VNImageRequestHandler, height: Double, width: Double) -> ScanPose {
+    guard (try? handler.perform([poseRequest])) != nil, let person = poseRequest.results?.first,
+          let joints = try? person.recognizedPoints(.all) else {
+      return ScanPose(shoulders: nil, hips: nil)
+    }
+    typealias Joint = VNHumanBodyPoseObservation.JointName
+    func span(_ left: Joint, _ right: Joint) -> Double? {
+      guard let a = joints[left], let b = joints[right],
+            a.confidence >= 0.4, b.confidence >= 0.4 else { return nil }
+      return Double(abs(a.location.x - b.location.x)) * width / height
+    }
+    return ScanPose(shoulders: span(.leftShoulder, .rightShoulder), hips: span(.leftHip, .rightHip))
+  }
 
   func sample(_ frame: ARFrame, viewport: CGSize) -> BodySample {
     guard case .normal = frame.camera.trackingState,
@@ -113,19 +129,7 @@ final class BodySliceSampler {
       return .adjust(depthCue)
     }
     let fy = Double(camera.intrinsics.columns.1.y) * Double(h) / Double(camera.imageResolution.height)
-    // Shoulders only indicate rotation. At the old chest slice, folded arms
-    // can obscure both depth edges even with a clear waist and hips.
-    let shoulders = [0.18, 0.19, 0.20].compactMap { fraction -> Double? in
-      let x = row(fraction)
-      guard let first = (minY...maxY).first(where: { foreground(x, $0) }),
-            let last = (minY...maxY).last(where: { foreground(x, $0) }) else { return nil }
-      return Double(last - first + 1) * Double(z) / fy
-    }.sorted()
-    guard shoulders.count >= 2 else { return .adjust("Keep both shoulders in view and look straight ahead.") }
-    let poseWidth = shoulders[shoulders.count / 2]
-
-    // Use the silhouette for the outline and confidence-filtered interior
-    // samples for scale. Never substitute shoulder width for a measurement.
+    // Measure the central torso independently of the pose check.
     func width(at fraction: Double) -> Double? {
       let x0 = row(fraction)
       var widths: [Double] = []
@@ -142,7 +146,11 @@ final class BodySliceSampler {
     }
     let waist = width(at: 0.40), hip = width(at: 0.48)
     guard waist != nil || hip != nil else { return .adjust(depthCue) }
+    // Vision points are upright and normalised. Use camera pixels to
+    // compensate for the portrait aspect ratio and any mask downsampling.
+    let bodyHeight = Double(raw.width * camera.imageResolution.width)
+    let joints = pose(in: handler, height: bodyHeight, width: Double(camera.imageResolution.height))
     return .measured(BodySlice(waist: waist, hip: hip, centre: CGPoint(x: box.midX, y: box.midY),
-                               distance: z, poseWidth: poseWidth))
+                               distance: z, pose: joints))
   }
 }
