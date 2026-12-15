@@ -10,6 +10,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
+  FlaskConical,
   House,
   LineChart,
   Dumbbell,
@@ -22,6 +23,7 @@ import {
 } from "lucide-react-native";
 
 import { useAppTheme } from "../../lib/useAppTheme";
+import { testingEnabled } from "../../features/testing/availability";
 import { useAuth } from "../../lib/authContext";
 import { supabase } from "../../lib/supabase";
 import { log } from "../../lib/logger";
@@ -424,6 +426,14 @@ export default function TabsLayout() {
               <Settings size={21} color={colors.text} />
             </Pressable>
           ),
+        }}
+      />
+      <Tabs.Screen
+        name="testing"
+        options={{
+          title: "Testing",
+          href: testingEnabled ? undefined : null,
+          tabBarIcon: ({ color, size }) => <FlaskConical size={size} color={color} />,
         }}
       />
     </Tabs>

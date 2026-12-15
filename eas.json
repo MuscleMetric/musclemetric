@@ -20,6 +20,10 @@
       },
       "env": { "EXPO_NO_CAPABILITY_SYNC": "1" }
     },
+    "demo": {
+      "extends": "preview",
+      "env": { "EXPO_NO_CAPABILITY_SYNC": "1", "EXPO_PUBLIC_TESTING": "1" }
+    },
     "production": {
       "ios": {
         "distribution": "store",

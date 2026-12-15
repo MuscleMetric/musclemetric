@@ -54,6 +54,8 @@
       <true />
     </dict>
 
+    <key>NSCameraUsageDescription</key>
+    <string>Use the rear camera and LiDAR for a body scan you start in Testing.</string>
     <key>NSLocationWhenInUseUsageDescription</key>
     <string>MuscleMetric uses your precise location to measure distance and record the route of an outdoor run you start.</string>
     <key>NSLocationAlwaysAndWhenInUseUsageDescription</key>

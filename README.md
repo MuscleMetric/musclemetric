@@ -11,6 +11,20 @@
 
 This repository contains the mobile frontend, built with **Expo + React Native + TypeScript**.
 
+## Internal demos
+
+Keep future prototypes on `demo/testing` and add their entry points to the Testing tab.
+Use the `demo` EAS profile for an internal build. For a local standalone iPhone build
+on this branch, run the command below from the repository root with dependencies installed.
+
+```sh
+EXPO_PUBLIC_TESTING=1 SENTRY_DISABLE_AUTO_UPLOAD=true npx expo run:ios --configuration Release --device
+```
+
+The first demo uses the rear LiDAR camera in portrait and spoken cues for four standing
+views. Waist and hip are fixed-height ellipse estimates, pending comparison with tape.
+Frames and results stay in memory. Promote individual demos separately after review.
+
 ## Product overview
 
 MuscleMetrics is designed for users who want **more than basic workout logs**.

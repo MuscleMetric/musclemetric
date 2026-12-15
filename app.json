@@ -7,6 +7,7 @@
       "userInterfaceStyle": "automatic",
       "bundleIdentifier": "com.musclemetric.app",
       "buildNumber": "48",
+      "infoPlist": { "NSCameraUsageDescription": "Use the rear camera and LiDAR for a body scan you start in Testing." },
       "usesAppleSignIn": true,
       "supportsTablet": false
     },

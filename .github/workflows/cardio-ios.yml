@@ -1,5 +1,11 @@
-name: Cardio iOS build
+name: iOS build and launch
 on:
+  push:
+    branches: ['demo/testing']
+    paths:
+      - 'ios/**'
+      - 'features/testing/**'
+      - 'app/(tabs)/testing.tsx'
   pull_request:
     paths:
       - 'features/cardio/**'
@@ -19,6 +25,7 @@ jobs:
     env:
       SENTRY_DISABLE_AUTO_UPLOAD: 'true'
       CI: '1'
+      EXPO_PUBLIC_TESTING: ${{ github.ref == 'refs/heads/demo/testing' && '1' || '0' }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
