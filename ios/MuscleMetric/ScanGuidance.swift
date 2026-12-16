@@ -60,3 +60,35 @@ struct ScanCorrections {
     return true
   }
 }
+
+/// Keep the original acceptance rules and expose why a site was excluded.
+/// Distances stay in metres until the Testing screen formats them.
+struct ScanReading {
+  let samples: Int
+  let median: Double?
+  let spread: Double?
+
+  init(_ values: [Double]) {
+    let sorted = values.sorted()
+    samples = sorted.count
+    median = sorted.isEmpty ? nil : sorted[sorted.count / 2]
+    if let low = sorted.first, let high = sorted.last, sorted.count >= 2 {
+      spread = high - low
+    } else {
+      spread = nil
+    }
+  }
+
+  var accepted: Double? {
+    guard samples >= 4, let range = spread, range <= 0.025 else { return nil }
+    return median
+  }
+
+  var details: [String: Any] {
+    var result: [String: Any] = ["samples": samples]
+    if let value = median { result["median"] = value }
+    if let range = spread { result["spread"] = range }
+    if accepted == nil { result["reason"] = samples < 4 ? "insufficient" : "unstable" }
+    return result
+  }
+}

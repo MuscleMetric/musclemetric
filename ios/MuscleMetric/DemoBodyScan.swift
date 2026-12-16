@@ -271,13 +271,9 @@ private final class ScanController: UIViewController, ARSCNViewDelegate {
     outline.strokeColor = UIColor.systemGreen.cgColor
     status.text = "\(rows.count + 1) of 4 · \(names[rows.count])\nHold still…"
     guard hold.count >= 5, now - holdStart >= 1.5 else { return }
-    func median(_ values: [Double]) -> Double { values.sorted()[values.count / 2] }
-    func accepted(_ values: [Double]) -> Double? {
-      guard values.count >= 4, let lo = values.min(), let hi = values.max(),
-            hi - lo <= 0.025 else { return nil }
-      return median(values)
-    }
-    let waist = accepted(hold.compactMap { $0.waist }), hip = accepted(hold.compactMap { $0.hip })
+    let waistReading = ScanReading(hold.compactMap { $0.waist })
+    let hipReading = ScanReading(hold.compactMap { $0.hip })
+    let waist = waistReading.accepted, hip = hipReading.accepted
     guard waist != nil || hip != nil else {
       adjust(isSide ? "Keep your elbows up at chest height and hold still."
                     : "Keep your hands a hand's width from your hips and hold still.", sustained: true)
@@ -303,11 +299,12 @@ private final class ScanController: UIViewController, ARSCNViewDelegate {
       adjust("Face directly away from the phone. Lower both arms slightly away from your hips.", sustained: true)
       return
     }
-    rows.append(["waist": waist.map { NSNumber(value: $0) } as Any? ?? NSNull(),
+    rows.append(["readings": ["waist": waistReading.details, "hip": hipReading.details],
+                 "waist": waist.map { NSNumber(value: $0) } as Any? ?? NSNull(),
                  "hip": hip.map { NSNumber(value: $0) } as Any? ?? NSNull()])
     if rows.count < 4 { beginStage(); return }
     finishCapture()
-    let text = "Scan complete. You can turn back and see your results."
+    let text = "All four views captured. Turn back to check your results."
     status.text = text
     button.setTitle("See results", for: .normal)
     speak(text)
