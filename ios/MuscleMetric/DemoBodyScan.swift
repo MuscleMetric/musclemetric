@@ -10,6 +10,16 @@ final class DemoBodyScan: NSObject {
 
   @objc(scan:rejecter:)
   func scan(_ resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+    scanWithMode(ScanMode.baseline.rawValue, resolver: resolve, rejecter: reject)
+  }
+
+  @objc(scanWithMode:resolver:rejecter:)
+  func scanWithMode(_ name: String, resolver resolve: @escaping RCTPromiseResolveBlock,
+                    rejecter reject: @escaping RCTPromiseRejectBlock) {
+    guard let mode = ScanMode(rawValue: name) else {
+      reject("invalid_mode", "Select a supported scan mode.", nil)
+      return
+    }
     DispatchQueue.main.async {
       guard !self.active else { reject("busy", "A scan is already open.", nil); return }
       guard ARWorldTrackingConfiguration.supportsFrameSemantics(.sceneDepth) else {
@@ -28,6 +38,7 @@ final class DemoBodyScan: NSObject {
             reject("unavailable", "Return to Testing and start the scan again.", nil); return
           }
           let screen = ScanController()
+          screen.mode = mode
           screen.onClose = { rows, error in
             self.active = false
             if let error = error { reject("scan_stopped", error, nil) } else { resolve(rows) }
@@ -89,6 +100,14 @@ private final class ScanOverlay {
 
 private final class ScanController: UIViewController, ARSCNViewDelegate {
   var onClose: (([[String: Any]]?, String?) -> Void)?
+  var mode = ScanMode.baseline
+  private var breath: BreathCycle?
+  private var breathRetries = 0
+  private var breathSummary: [String: Any]?
+  private var beforeCue: [String: Any] = [:]
+  private var acceptedAttempts: [String: Int] = [:]
+  private var sectionHolds: [SectionHold] = []
+  private var sectionHold = SectionHold()
   private let camera = ARSCNView()
   private let outline = CAShapeLayer()
   private let waistOverlay = ScanOverlay(name: "Waist", color: .cyan)
@@ -104,6 +123,9 @@ private final class ScanController: UIViewController, ARSCNViewDelegate {
   private var reading = false
   private var finished = false
   private var closing = false
+  private var captureStart: Double?
+  private var attempts: [[String: Any]] = []
+  private var priorRetries: [String] = []
   private var stageStart = 0.0
   private var readyAfter = 0.0
   private var lastFrame = -1.0
@@ -234,9 +256,10 @@ private final class ScanController: UIViewController, ARSCNViewDelegate {
     config.frameSemantics.insert(.sceneDepth)
     previousIdleTimerSetting = UIApplication.shared.isIdleTimerDisabled
     UIApplication.shared.isIdleTimerDisabled = true
+    if captureStart == nil { captureStart = CACurrentMediaTime() }
     camera.session.run(config)
     beginStage(retrying: !rows.isEmpty)
-    timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in self?.tick() }
+    timer = Timer.scheduledTimer(withTimeInterval: mode.usesBreath ? 0.1 : 0.25, repeats: true) { [weak self] _ in self?.tick() }
   }
 
   private func speak(_ text: String) {
@@ -248,6 +271,11 @@ private final class ScanController: UIViewController, ARSCNViewDelegate {
 
   private func beginStage(retrying: Bool = false) {
     review = ScanReview()
+    sectionHold = SectionHold()
+    breath = nil
+    breathSummary = nil
+    breathRetries = 0
+    acceptedAttempts.removeAll()
     calibration.removeAll()
     if rows.isEmpty { levels = nil }
     clearLines()
@@ -274,7 +302,7 @@ private final class ScanController: UIViewController, ARSCNViewDelegate {
   private func tick() {
     let now = CACurrentMediaTime()
     guard !finished, !closing, now >= readyAfter else { return }
-    if now - stageStart > (rows.isEmpty ? 45.0 : 35.0) {
+    if now - stageStart > (rows.isEmpty ? 45.0 : 35.0) + (mode.usesBreath ? 12 : 0) {
       pauseForRetry()
       return
     }
@@ -292,6 +320,7 @@ private final class ScanController: UIViewController, ARSCNViewDelegate {
           frame.timestamp != lastFrame else { return }
     if lastFrame >= 0 && frame.timestamp - lastFrame > 1 {
       hold.removeAll()
+      breath = nil
       calibration.removeAll()
       clearLines()
     }
@@ -301,9 +330,10 @@ private final class ScanController: UIViewController, ARSCNViewDelegate {
     let started = stageStart
     let reference = levels
     let side = isSide
+    let sections = mode.usesSections
     worker.async { [weak self] in
       guard let self = self else { return }
-      let result = autoreleasepool { self.sampler.sample(frame, viewport: size, reference: reference, side: side) }
+      let result = autoreleasepool { self.sampler.sample(frame, viewport: size, reference: reference, side: side, sections: sections) }
       DispatchQueue.main.async {
         self.reading = false
         if !self.finished && !self.closing && self.stageStart == started { self.consume(result) }
@@ -320,11 +350,88 @@ private final class ScanController: UIViewController, ARSCNViewDelegate {
     clearLines()
     calibration.removeAll()
     lastIssue = text
+    if breath != nil {
+      priorRetries.append("Breathing interrupted · " + text)
+      speak("Relax and breathe normally.")
+      readyAfter = CACurrentMediaTime() + 2
+    }
     hold.removeAll()
+    breath = nil
     outline.strokeColor = UIColor.white.cgColor
     status.text = "\(rows.count + 1) of 4 · \(names[rows.count])\n\(text)"
     if corrections.shouldSpeak(text, at: CACurrentMediaTime(), busy: speech.isSpeaking, sustained: sustained) {
       speak(text)
+    }
+  }
+
+  /// Wait for the pose to settle before speaking. Only the quiet tail is
+  /// handed to ScanReview, so inhalation cannot leak into the estimator.
+  private func breathingWindow(_ measure: BodySlice) -> Bool {
+    let title = "\(rows.count + 1) of 4 · \(names[rows.count])\n"
+    let time = measure.timestamp
+    if breath == nil {
+      status.text = title + "Settle into position and breathe normally."
+      guard let first = hold.first, time - first.timestamp >= 1.5,
+            hold.count >= 5, !speech.isSpeaking else { return false }
+      let widths = ScanPose.Widths(waist: measure.waist?.width, hip: measure.hip?.width)
+      let pose = ScanPose.classify(hold.map { $0.pose }, widths: widths, front: front)
+      guard pose == (isSide ? .profile : .broad) else {
+        adjust(isSide ? "Stand fully side-on, elbows up at chest height."
+                      : (rows.isEmpty ? "Face the phone squarely." : "Face directly away from the phone."),
+               sustained: true)
+        return false
+      }
+      guard measure.waist != nil else {
+        adjust(isSide ? "Lift your elbows to chest height." : "Leave a gap beside your waist.", sustained: true)
+        return false
+      }
+      // A same-pose comparison for the experiment. Never use this
+      // measurement to correct or select the after-cue result.
+      let freeWaist = ScanReading(hold.compactMap { $0.waist?.width })
+      let freeHip = ScanReading(hold.compactMap { $0.hip?.width })
+      beforeCue = ["waist": freeWaist.accepted.map { NSNumber(value: $0) } as Any? ?? NSNull(),
+                   "hip": freeHip.accepted.map { NSNumber(value: $0) } as Any? ?? NSNull(),
+                   "seconds": time - first.timestamp, "frames": hold.count]
+      breathSummary = nil
+      breath = BreathCycle(side: isSide, started: time)
+      hold = [measure]
+      status.text = title + "Breathe in normally."
+      speak("Breathe in normally.")
+      return false
+    }
+
+    guard let event = breath?.add(time: time, width: measure.waist?.width, speaking: speech.isSpeaking),
+          let cycle = breath else { return false }
+    switch event {
+    case .waiting: return false
+    case .breatheOut:
+      status.text = title + "Breathe out gently and relax."
+      speak("Breathe out gently and relax.")
+      return false
+    case .retry:
+      breathRetries += 1
+      priorRetries.append("Waist · No steady post-cue window")
+      breath = nil
+      let message = "Breathe normally. Let's repeat this view."
+      adjust(message, sustained: true)
+      if breathRetries >= 2 {
+        pauseForRetry()
+      } else {
+        readyAfter = CACurrentMediaTime() + 2
+      }
+      return false
+    case .capture(let window):
+      hold.removeAll { $0.timestamp < window.start }
+      let trace = cycle.points.map { [Int((($0.time - cycle.started) * 1000).rounded()),
+                                      Int(($0.width * 1000).rounded())] }
+      breathSummary = [
+        "beforeCue": beforeCue, "method": window.observedFall ? "fallThenStable" : "timedStable",
+        "dropMm": window.drop * 1000, "windowSeconds": window.duration,
+        "samples": window.count, "exhaleSeconds": window.exhaleSeconds,
+        "cueSeconds": (cycle.exhale ?? time) - cycle.started, "traceMsMm": trace
+      ]
+      breath = nil
+      return true
     }
   }
 
@@ -340,9 +447,12 @@ private final class ScanController: UIViewController, ARSCNViewDelegate {
         return
       }
       calibration.append(measure.levels)
-      if calibration.count > 3 { calibration.removeFirst() }
+      let required = mode.usesSections ? 7 : 3
+      if calibration.count > required { calibration.removeFirst() }
       status.text = "1 of 4 · Front\nFinding your waist and hips…"
-      if calibration.count == 3 { levels = ScanLevels.consensus(calibration) }
+      if calibration.count == required {
+        levels = mode.usesSections ? ScanLevels.stableAnchors(calibration) : ScanLevels.consensus(calibration)
+      }
       // The front itself must be sampled again at the locked levels.
       return
     }
@@ -356,8 +466,12 @@ private final class ScanController: UIViewController, ARSCNViewDelegate {
     if hold.isEmpty { holdStart = now; corrections.clearPending() }
     hold.append(measure)
     outline.strokeColor = UIColor.systemGreen.cgColor
-    status.text = "\(rows.count + 1) of 4 · \(names[rows.count])\nHold still…"
-    guard hold.count >= 5, now - holdStart >= 1.5 else { return }
+    if mode.usesBreath {
+      guard breathingWindow(measure) else { return }
+    } else {
+      status.text = "\(rows.count + 1) of 4 · \(names[rows.count])\nHold still…"
+      guard hold.count >= 5, now - holdStart >= 1.5 else { return }
+    }
     let currentWaist = ScanReading(hold.compactMap { $0.waist?.width })
     let currentHip = ScanReading(hold.compactMap { $0.hip?.width })
     let waist = currentWaist.accepted, hip = currentHip.accepted
@@ -386,9 +500,25 @@ private final class ScanController: UIViewController, ARSCNViewDelegate {
       return
     }
     let opposite = rows.count == 2 ? front : (rows.count == 3 ? leftSide : nil)
-    if let issue = review.check(waist: currentWaist, hip: currentHip, opposite: opposite,
-                                waistBlocked: hold.filter { $0.waistBlocked }.count,
-                                hipBlocked: hold.filter { $0.hipBlocked }.count) {
+    let waistBlocked = hold.filter { $0.waistBlocked }.count
+    let hipBlocked = hold.filter { $0.hipBlocked }.count
+    var attempt: [String: Any] = ["waist": currentWaist.details, "hip": currentHip.details,
+      "maskSpan": measure.maskSpan,
+      "distanceM": measure.distance, "elapsedSeconds": now - (captureStart ?? now),
+      "frameCount": hold.count, "holdSeconds": measure.timestamp - (hold.first?.timestamp ?? measure.timestamp),
+      "waistBlocked": waistBlocked, "hipBlocked": hipBlocked]
+    if let summary = breathSummary { attempt["breath"] = summary }
+    attempts.append(attempt)
+    let issue = review.check(waist: currentWaist, hip: currentHip, opposite: opposite,
+                             waistBlocked: waistBlocked, hipBlocked: hipBlocked)
+    for site in ScanSite.allCases where acceptedAttempts[site.rawValue] == nil {
+      let retained = site == .waist ? review.waist : review.hip
+      if retained != nil {
+        acceptedAttempts[site.rawValue] = attempts.count - 1
+        if mode.usesSections { sectionHold.retain(site, frames: hold.map { $0.profiles[site] ?? [] }) }
+      }
+    }
+    if let issue = issue {
       let site = review.waist == nil ? "waist" : "hips"
       let advice: String
       switch issue {
@@ -409,12 +539,19 @@ private final class ScanController: UIViewController, ARSCNViewDelegate {
     let captured = ScanPose.Widths(waist: waistReading.accepted, hip: hipReading.accepted)
     if rows.isEmpty { front = captured }
     if rows.count == 1 { leftSide = captured }
-    rows.append(["retries": review.retries, "levels": ["waist": measure.levels.waist, "hip": measure.levels.hip],
+    if mode.usesSections { sectionHolds.append(sectionHold) }
+    rows.append(["algorithm": mode.rawValue, "acceptedAttempts": acceptedAttempts, "elapsedSeconds": now - (captureStart ?? now), "attempts": attempts,
+                 "retries": priorRetries + review.retries, "levels": ["waist": measure.levels.waist, "hip": measure.levels.hip],
                  "readings": ["waist": waistReading.details, "hip": hipReading.details],
                  "waist": captured.waist.map { NSNumber(value: $0) } as Any? ?? NSNull(),
                  "hip": captured.hip.map { NSNumber(value: $0) } as Any? ?? NSNull()])
+    attempts.removeAll()
+    priorRetries.removeAll()
     if review.waist == nil || review.hip == nil { hadUnresolvedView = true }
     if rows.count < 4 { beginStage(); return }
+    if mode.usesSections, let anchors = levels {
+      SectionHold.resolve(holds: sectionHolds, anchors: anchors, rows: &rows)
+    }
     finishCapture()
     let text = hadUnresolvedView
       ? "Four views captured. Some readings need another scan. Turn back to see the details."
@@ -440,6 +577,7 @@ private final class ScanController: UIViewController, ARSCNViewDelegate {
   }
 
   private func pauseForRetry() {
+    priorRetries += review.retries
     finishCapture()
     let message = "\(names[rows.count]) view paused. Come back to the phone and tap retry."
     status.text = "\(message)\n\(rows.count) of 4 captured." + (lastIssue.isEmpty ? "" : "\nLast guidance · \(lastIssue)")

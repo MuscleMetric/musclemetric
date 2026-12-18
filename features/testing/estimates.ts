@@ -1,3 +1,5 @@
+import type { ScanMode } from "./experiments";
+
 export type Site = "waist" | "hip";
 export type Reading = {
   samples: number;
@@ -8,9 +10,32 @@ export type Reading = {
   reason?: "insufficient" | "unstable";
 };
 
+export type Section = {
+  anchorLevel: number;
+  anchorMetres: number | null;
+  step: number;
+  offset: number;
+  supported: number;
+  reason: "profile" | "flat" | "boundary" | "limitedCoverage";
+};
+
+export type Breath = {
+  beforeCue: Record<Site, number | null>;
+  method: "fallThenStable" | "timedStable";
+  windowSeconds: number;
+  samples: number;
+  dropMm: number;
+  exhaleSeconds: number;
+};
+
 export type BodyView = {
+  algorithm?: ScanMode;
+  sections?: Record<Site, Section>;
+  acceptedAttempts?: Partial<Record<Site, number>>;
+  attempts?: { breath?: Breath; distanceM?: number }[];
   waist: number | null;
   hip: number | null;
+  elapsedSeconds?: number;
   retries?: string[];
   levels?: Record<Site, number>;
   readings?: Partial<Record<Site, Reading>>;
@@ -47,16 +72,16 @@ export function analyseSite(views: BodyView[], site: Site) {
   const frontBack = compare(views, site, 0, 2);
   const leftRight = compare(views, site, 1, 3);
   const values = views.map(view => view[site]);
-  let girthCm: number | null = null;
+  let preciseCm: number | null = null;
   if (frontBack.status === "pass" && leftRight.status === "pass" &&
       values.length === 4 && values.every(valid)) {
     const [front, side, back, otherSide] = values;
     const a = (front + back) / 4;
     const b = (side + otherSide) / 4;
     // Ramanujan's ellipse perimeter, converted to cm.
-    girthCm = Math.round(100 * Math.PI * (3 * (a + b) - Math.sqrt((3 * a + b) * (a + 3 * b))));
+    preciseCm = 100 * Math.PI * (3 * (a + b) - Math.sqrt((3 * a + b) * (a + 3 * b)));
   }
-  return { frontBack, leftRight, girthCm };
+  return { frontBack, leftRight, preciseCm, girthCm: preciseCm == null ? null : Math.round(preciseCm) };
 }
 
 export function estimateGirth(views: BodyView[], site: Site) {

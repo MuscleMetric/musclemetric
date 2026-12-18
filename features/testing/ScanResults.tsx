@@ -1,5 +1,6 @@
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
+import { acceptedBreath } from "./validationStats";
 import { useAppTheme } from "@/lib/useAppTheme";
 import { analyseSite, limitPercent, viewNames, type BodyView, type Site } from "./estimates";
 
@@ -32,6 +33,13 @@ export function ScanResults({ views }: { views: BodyView[] }) {
   const text = { color: colors.text };
   const muted = { color: colors.textMuted };
   const levels = views[0]?.levels;
+  const sections = views[0]?.sections;
+  const breathing = views.flatMap((view, i) => {
+    const cue = acceptedBreath(view, "waist");
+    if (!cue) return [];
+    const method = cue.method === "fallThenStable" ? "Depth fell and settled" : "Timed steady window";
+    return [viewNames[i] + " · " + method + " · " + cue.samples + " frames in " + cue.windowSeconds.toFixed(1) + " s"];
+  });
   const retries = views.flatMap((view, index) =>
     (view.retries ?? []).map((reason, attempt) => viewNames[index] + " · Retry " + (attempt + 1) + " · " + reason)
   );
@@ -64,22 +72,41 @@ export function ScanResults({ views }: { views: BodyView[] }) {
       <Text accessibilityRole="header" style={[styles.heading, text]}>Opposite views</Text>
       <Text style={muted}>Each gap must be at most {limitPercent}% of the pair’s average. Both pairs must pass for an estimate.</Text>
       {sites.map(site => {
-        const { girthCm, frontBack, leftRight } = analyseSite(views, site);
+        const { preciseCm, frontBack, leftRight } = analyseSite(views, site);
         return (
           <View key={site} style={{ gap: 5 }}>
             <Text style={[styles.bold, text]}>
-              {site === "waist" ? "Waist" : "Hips"} · {girthCm == null ? "Retake needed" : "≈ " + girthCm + " cm around"}
+              {site === "waist" ? "Waist" : "Hips"} · {preciseCm == null ? "Retake needed" : "≈ " + preciseCm.toFixed(1) + " cm around"}
             </Text>
             <Text style={text}>Front / back · {comparison(frontBack)}</Text>
             <Text style={text}>Left / right · {comparison(leftRight)}</Text>
           </View>
         );
       })}
+      {breathing.length > 0 && <>
+        <Text accessibilityRole="header" style={[styles.heading, text]}>Breathing cues</Text>
+        <Text style={muted}>A timed window verifies stillness only. Side depth can also show a fall after the cue.</Text>
+        <Text style={text}>{breathing.join("\n")}</Text>
+      </>}
       {levels && (
         <>
           <Text accessibilityRole="header" style={[styles.heading, text]}>Measurement lines</Text>
-          <Text style={muted}>Position from the top of the outline, set from your front view and reused for each turn.</Text>
+          <Text style={muted}>{sections
+            ? "Positions from the top of the outline, selected jointly across all four views. The live lines show starting positions."
+            : "Position from the top of the outline, set from your front view and reused for each turn."}</Text>
           <Text style={text}>Waist · {(levels.waist * 100).toFixed(1)}%   Hips · {(levels.hip * 100).toFixed(1)}%</Text>
+          {sections && sites.map(site => {
+            const choice = sections[site];
+            const reasons = {
+              profile: "Interior contour selected",
+              flat: "Kept start · flat contour",
+              boundary: "Kept start · no interior peak",
+              limitedCoverage: "Kept start · limited coverage",
+            };
+            return <Text key={site} style={text}>
+              {site === "waist" ? "Waist" : "Hips"} · {reasons[choice.reason]} · {choice.supported}/25 levels usable
+            </Text>;
+          })}
           <Text style={text}>{retries.length ? retries.join("\n") : "No automatic retries needed"}</Text>
         </>
       )}

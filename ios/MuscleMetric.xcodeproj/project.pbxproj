@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		19F25AEBEA70021B022D45CA /* ScanExperiment.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6829CD0537A67A140E592712 /* ScanExperiment.swift */; };
 		12913F78863149DA93B7EA88 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 69F25D4768F841ADABA0222E /* Assets.xcassets */; };
 		13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB51A68108700A75B9A /* Images.xcassets */; };
 		189C026ACA404400BB343A04 /* Image+dynamic.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED99852B97F2429BB4A870EF /* Image+dynamic.swift */; };
@@ -67,6 +68,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		6829CD0537A67A140E592712 /* ScanExperiment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ScanExperiment.swift; path = MuscleMetric/ScanExperiment.swift; sourceTree = "<group>"; };
 		0A21D3E299364491B274292E /* LiveActivity.entitlements */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 9; includeInIndex = 0; lastKnownFileType = unknown; path = LiveActivity.entitlements; sourceTree = "<group>"; };
 		13B07F961A680F5B00A75B9A /* MuscleMetric.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MuscleMetric.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		13B07FB51A68108700A75B9A /* Images.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = Images.xcassets; path = MuscleMetric/Images.xcassets; sourceTree = "<group>"; };
@@ -172,6 +174,7 @@
 				DD4356F928AE4A0DAD0FD641 /* DemoBodyScan.swift */,
 				77D05DE4ADAA45A4934220A4 /* BodySliceSampler.swift */,
 				72BFC757DDF747DFB48881D4 /* ScanGuidance.swift */,
+				6829CD0537A67A140E592712 /* ScanExperiment.swift */,
 				F11748442D0722820044C1D9 /* MuscleMetric-Bridging-Header.h */,
 				BB2F792B24A3F905000567C9 /* Supporting */,
 				13B07FB51A68108700A75B9A /* Images.xcassets */,
@@ -562,6 +565,7 @@
 				C140317A4AA047C5B1BEB80E /* DemoBodyScan.swift in Sources */,
 				CDEEFF591A50458383FB1EE6 /* BodySliceSampler.swift in Sources */,
 				3000942A2BDF4A44B75D79EB /* ScanGuidance.swift in Sources */,
+				19F25AEBEA70021B022D45CA /* ScanExperiment.swift in Sources */,
 				631C828DCFEDEB12A8A2A9DD /* ExpoModulesProvider.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

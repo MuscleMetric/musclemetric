@@ -115,6 +115,7 @@ struct ScanArm {
 }
 
 struct ScanReading {
+  let sampleMetres: [Double]
   let samples: Int
   let median: Double?
   let spread: Double?
@@ -122,7 +123,8 @@ struct ScanReading {
   let rawSpread: Double?
 
   init(_ values: [Double]) {
-    var sorted = values.filter { $0.isFinite && $0 > 0 }.sorted()
+    sampleMetres = values.filter { $0.isFinite && $0 > 0 }
+    var sorted = sampleMetres.sorted()
     samples = sorted.count
     rawSpread = sorted.count >= 2 ? sorted[sorted.count - 1] - sorted[0] : nil
     // Only remove a single isolated extreme beside a tight cluster. Do
@@ -146,7 +148,7 @@ struct ScanReading {
   }
 
   var details: [String: Any] {
-    var result: [String: Any] = ["samples": samples, "discarded": discarded]
+    var result: [String: Any] = ["sampleMetres": sampleMetres, "samples": samples, "discarded": discarded]
     if let value = median { result["median"] = value }
     if let range = spread { result["spread"] = range }
     if let raw = rawSpread { result["rawSpread"] = raw }

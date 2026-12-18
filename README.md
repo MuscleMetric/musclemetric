@@ -21,14 +21,11 @@ on this branch, run the command below from the repository root with dependencies
 EXPO_PUBLIC_TESTING=1 SENTRY_DISABLE_AUTO_UPLOAD=true npx expo run:ios --configuration Release --device
 ```
 
-The first demo uses the rear LiDAR camera in portrait and spoken cues for four standing
-views. Three stable front frames locate the shoulders and hips. The app uses those
-joints to estimate the waist and hip levels, then keeps their relative heights for
-all four views. Cyan and yellow lines show the sampled widths. These are approximate
-sites, pending validation against tape. A view can retry twice for a poor reading or
-an opposite width gap over 10%. The results show any remaining disagreement.
-Run the Swift checks on macOS with the command at the top of ios/ScanTests/main.swift.
-Frames and results stay in memory. Promote individual demos separately after review.
+The LiDAR demo uses four standing poses with a rear depth camera. Open **Testing**
+and select **Combined** for the guided breath and contour experiment. **Baseline**
+retains the original readings. **Breathing** and **Sections** isolate each change.
+Each mode has separate ten-scan batches. See the [test procedure and data guide](docs/lidar-testing.md)
+for measurement definitions, sync behaviour and verification commands.
 
 ## Product overview
 

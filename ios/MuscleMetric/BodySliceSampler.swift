@@ -8,6 +8,9 @@ struct ScanLine {
 }
 
 struct BodySlice {
+  let timestamp: Double
+  let maskSpan: Int
+  let profiles: [ScanSite: [Double?]]
   let waist: ScanLine?
   let hip: ScanLine?
   let waistBlocked: Bool
@@ -81,7 +84,7 @@ final class BodySliceSampler {
     return result
   }
 
-  func sample(_ frame: ARFrame, viewport: CGSize, reference: ScanLevels?, side: Bool) -> BodySample {
+  func sample(_ frame: ARFrame, viewport: CGSize, reference: ScanLevels?, side: Bool, sections: Bool) -> BodySample {
     guard case .normal = frame.camera.trackingState,
           let depth = frame.sceneDepth, let confidence = depth.confidenceMap else {
       return .adjust("Waiting for reliable depth. Keep the phone still.")
@@ -180,8 +183,26 @@ final class BodySliceSampler {
       let point = CGPoint(x: (CGFloat(x) + 0.5) / CGFloat(w), y: CGFloat(y) / CGFloat(h)).applying(transform)
       return CGPoint(x: point.x * viewport.width, y: point.y * viewport.height)
     }
-    // Sample a narrow band and draw the endpoints of the actual median
-    // chord, including the portrait preview crop.
+    // The grid can have several levels in a single mask pixel. Cache by
+    // physical row so a finer grid does not require extra Vision requests.
+    enum Chord {
+      case missing, blocked, line(ScanLine)
+    }
+    var chords: [Int: Chord] = [:]
+    func chord(_ x: Int) -> Chord {
+      guard x >= minX, x <= maxX, let run = centralRun(x) else { return .missing }
+      let level = Double(x - minX) / Double(maxX - minX)
+      let bounds = (Double(run.lowerBound) / acrossScale)...(Double(run.upperBound + 1) / acrossScale)
+      if joints.arms.contains(where: { $0.crosses(level, run: bounds) }) { return .blocked }
+      let inset = max(2, run.count / 8)
+      guard let z1 = distance(x: x, y: run.lowerBound + inset),
+            let z2 = distance(x: x, y: run.upperBound - inset),
+            abs(z1 - z2) < 0.18, abs(z1 - z) < 0.35, abs(z2 - z) < 0.35 else { return .missing }
+      let width = Double(run.count) * Double((z1 + z2) / 2) / fy
+      guard width > 0.09 && width < 0.85 else { return .missing }
+      return .line(ScanLine(width: width, start: screenPoint(x, run.upperBound + 1),
+                            end: screenPoint(x, run.lowerBound)))
+    }
     func slice(at fraction: Double) -> (line: ScanLine?, blocked: Bool) {
       let x0 = row(fraction)
       let step = max(1, Int((Double(maxX - minX) * 0.003).rounded()))
@@ -189,21 +210,13 @@ final class BodySliceSampler {
       var blocked = 0
       for offset in -2...2 {
         let x = x0 + offset * step
-        guard x >= minX, x <= maxX, let run = centralRun(x) else { continue }
-        let level = Double(x - minX) / Double(maxX - minX)
-        let bounds = (Double(run.lowerBound) / acrossScale)...(Double(run.upperBound + 1) / acrossScale)
-        if joints.arms.contains(where: { $0.crosses(level, run: bounds) }) {
-          blocked += 1
-          continue
+        let result = chords[x] ?? chord(x)
+        chords[x] = result
+        switch result {
+        case .line(let reading): lines.append(reading)
+        case .blocked: blocked += 1
+        case .missing: break
         }
-        let inset = max(2, run.count / 8)
-        guard let z1 = distance(x: x, y: run.lowerBound + inset),
-              let z2 = distance(x: x, y: run.upperBound - inset),
-              abs(z1 - z2) < 0.18, abs(z1 - z) < 0.35, abs(z2 - z) < 0.35 else { continue }
-        let chord = Double(run.count) * Double((z1 + z2) / 2) / fy
-        guard chord > 0.09 && chord < 0.85 else { continue }
-        lines.append(ScanLine(width: chord, start: screenPoint(x, run.upperBound + 1),
-                              end: screenPoint(x, run.lowerBound)))
       }
       guard lines.count >= 3 else { return (nil, blocked >= 2) }
       lines.sort { $0.width < $1.width }
@@ -222,7 +235,21 @@ final class BodySliceSampler {
       }
       return .adjust(depthCue)
     }
-    return .measured(BodySlice(waist: waist.line, hip: hip.line,
+    var profiles: [ScanSite: [Double?]] = [:]
+    if sections && reference != nil {
+      for site in ScanSite.allCases {
+        var byRow: [Int: ScanLine] = [:]
+        let grid = TorsoSections.grid(site: site, levels: levels, maskSpan: maxX - minX)
+        profiles[site] = grid.map { level -> Double? in
+          let x = row(level)
+          if let cached = byRow[x] { return cached.width }
+          guard let line = slice(at: level).line else { return nil }
+          byRow[x] = line
+          return line.width
+        }
+      }
+    }
+    return .measured(BodySlice(timestamp: frame.timestamp, maskSpan: maxX - minX, profiles: profiles, waist: waist.line, hip: hip.line,
       waistBlocked: waist.blocked, hipBlocked: hip.blocked, levels: levels,
       centre: CGPoint(x: box.midX, y: box.midY), distance: z, pose: joints.pose))
   }

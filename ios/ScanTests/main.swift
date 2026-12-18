@@ -1,4 +1,5 @@
-// Run on macOS with swiftc ios/MuscleMetric/ScanGuidance.swift ios/ScanTests/main.swift -o /tmp/scan-tests && /tmp/scan-tests
+// Run on macOS with swiftc ios/MuscleMetric/ScanGuidance.swift ios/MuscleMetric/ScanExperiment.swift ios/ScanTests/main.swift -o /tmp/scan-tests && /tmp/scan-tests
+import Foundation
 let square = ScanPose(shoulders: 0.21, hips: 0.12)
 let side = ScanPose(shoulders: 0.03, hips: 0.02)
 let partial = ScanPose(shoulders: 0.14, hips: 0.09)
@@ -104,3 +105,123 @@ precondition(right.waist?.accepted == 0.24 && right.hip?.accepted == 0.29)
 precondition(ScanReview.issue(constantWidth(0.315), opposite: 0.285, armFrames: 0) == nil)
 precondition(ScanReview.issue(constantWidth(0.315001), opposite: 0.285, armFrames: 0) == .mismatch)
 print("Scan calibration, arm overlap, outlier and retry checks passed")
+
+precondition(!ScanMode.baseline.usesBreath && !ScanMode.baseline.usesSections)
+precondition(ScanMode.combined.usesBreath && ScanMode.combined.usesSections)
+precondition(!ScanMode.sections.usesBreath && ScanMode.sections.usesSections)
+precondition(ScanMode.breathing.usesBreath && !ScanMode.breathing.usesSections)
+precondition(ScanLevels.stableAnchors([levels, levels, shifted, levels, levels, shifted, levels])?.hip == levels.hip)
+precondition(ScanLevels.stableAnchors([levels, levels, shifted, levels, levels, shifted, shifted]) == nil)
+
+func simulateBreath(hz: Int, side: Bool = true, width: (Double) -> Double?) -> BreathCycle.Window? {
+  var cycle = BreathCycle(side: side, started: 0)
+  var cues = 0
+  for tick in 1...(10 * hz) {
+    let time = Double(tick) / Double(hz)
+    let speaking = time < 1.4 || (time > 2 && time < 3.6)
+    switch cycle.add(time: time, width: width(time), speaking: speaking) {
+    case .waiting: continue
+    case .breatheOut:
+      precondition(!speaking && time >= 1.9)
+      cues += 1
+    case .capture(let window):
+      precondition(!speaking && cues == 1 && window.count >= 4 && window.duration >= 0.75)
+      precondition(window.start >= cycle.exhale! + 0.85)
+      return window
+    case .retry: return nil
+    }
+  }
+  preconditionFailure("Breathing gate must finish or retry")
+}
+
+for hz in [4, 5, 8, 10] {
+  let normal = simulateBreath(hz: hz) { time in
+    0.22 + 0.012 * min(1, max(0, 3.35 - time)) + 0.0005 * sin(4 * time)
+  }
+  precondition(normal?.observedFall == true && normal!.start >= 2.9)
+  let quiet = simulateBreath(hz: hz) { _ in 0.225 }
+  precondition(quiet?.observedFall == false && quiet!.exhaleSeconds >= 2.7)
+  let broad = simulateBreath(hz: hz, side: false) { $0 < 2.2 ? 0.31 : 0.30 }
+  precondition(broad?.observedFall == false)
+  let growing = simulateBreath(hz: hz) { $0 < 2.5 ? 0.21 : 0.23 }
+  precondition(growing == nil)
+  precondition(simulateBreath(hz: hz) { t in t <= 2.5 ? 0.225 : 0.225 + (t - 2.5) * 0.011 } == nil)
+}
+let spike = simulateBreath(hz: 10) { $0 == 1.8 ? 0.24 : 0.22 }
+precondition(spike?.observedFall == false)
+let invalid = simulateBreath(hz: 10) { $0 >= 2 ? nil : 0.22 }
+precondition(invalid == nil)
+let missingFrame = simulateBreath(hz: 10) { t in
+  if t > 3 && t < 3.6 { return nil }
+  return t < 2.4 ? 0.24 : 0.225
+}
+precondition(missingFrame == nil || missingFrame!.start >= 3.6)
+var duplicate = BreathCycle(side: true, started: 3)
+for _ in 1...20 { _ = duplicate.add(time: 3.5, width: 0.25, speaking: false) }
+precondition(duplicate.points.count == 1)
+print("Breathing windows, timing, retries and calibration passed")
+
+func profile(_ width: (Int) -> Double?) -> TorsoSections.Profile {
+  TorsoSections.aggregate(Array(repeating: TorsoSections.indices.map(width), count: 7))
+}
+func sections(_ values: TorsoSections.Profile) -> [TorsoSections.Profile] {
+  Array(repeating: values, count: 4)
+}
+let flat = profile { _ in 0.3 }
+precondition(TorsoSections.choose(.hip, profiles: sections(flat)).reason == "flat")
+let spikeProfile = profile { $0 == 5 ? 0.40 : 0.30 }
+precondition(TorsoSections.choose(.hip, profiles: sections(spikeProfile)).index == TorsoSections.centre)
+let slope = profile { 0.30 + Double($0) * 0.001 }
+precondition(TorsoSections.choose(.waist, profiles: sections(slope)).reason == "boundary")
+let sparse = profile { $0 > 14 ? 0.28 : nil }
+precondition(TorsoSections.choose(.waist, profiles: sections(sparse)).reason == "limitedCoverage")
+let occluded = profile { $0 < 9 ? 0.41 : 0.30 }
+precondition(TorsoSections.choose(.hip, profiles: [flat, flat, occluded, flat]).index == TorsoSections.centre)
+precondition(TorsoSections.choose(.waist, profiles: [flat, flat, flat, []]).index == TorsoSections.centre)
+let manyMissing = Array(repeating: [Double?](repeating: nil, count: 25), count: 6)
+let minority = Array(repeating: [Double?](repeating: 0.3, count: 25), count: 4)
+precondition(TorsoSections.aggregate(minority + manyMissing).allSatisfy { $0 == nil })
+
+func curve(_ i: Int, target: Int) -> Double {
+  let d = Double(i - target)
+  return 0.00015 * d * d
+}
+var holds: [SectionHold] = []
+var rows: [[String: Any]] = []
+for view in 0...3 {
+  let wide = view % 2 == 0
+  let waist: [Double?] = TorsoSections.indices.map { (wide ? 0.30 : 0.22) + curve($0, target: 6) }
+  let hip: [Double?] = TorsoSections.indices.map { (wide ? 0.34 : 0.25) - curve($0, target: 17) }
+  var held = SectionHold()
+  held.retain(.waist, frames: Array(repeating: waist, count: 6))
+  held.retain(.waist, frames: Array(repeating: hip, count: 7)) // Must retain the first successful waist.
+  held.retain(.hip, frames: Array(repeating: hip, count: 7))
+  holds.append(held)
+  rows.append(["levels": ["waist": levels.waist, "hip": levels.hip],
+               "waist": waist[12]!, "hip": hip[12]!, "readings": ["waist": stable.details, "hip": stable.details]])
+}
+SectionHold.resolve(holds: holds, anchors: levels, rows: &rows)
+precondition(JSONSerialization.isValidJSONObject(rows))
+for row in rows {
+  let locations = row["levels"] as! [String: Double]
+  let samples = row["readings"] as! [String: [String: Any]]
+  let metadata = row["sections"] as! [String: [String: Any]]
+  precondition(locations == rows[0]["levels"] as! [String: Double])
+  precondition(locations["waist"]! < levels.waist && locations["hip"]! > levels.hip)
+  precondition(samples["waist"]!["samples"] as! Int == 6 && samples["hip"]!["samples"] as! Int == 7)
+  precondition((row["waist"] as! Double) < metadata["waist"]!["anchorMetres"] as! Double)
+  precondition((row["hip"] as! Double) > metadata["hip"]!["anchorMetres"] as! Double)
+}
+print("Shared four-view sections, centre comparisons and missing-data safeguards passed")
+
+let grid = TorsoSections.grid(site: .waist, levels: levels, maskSpan: 260)
+precondition(grid.count == 25 && grid[12] == levels.waist)
+precondition(TorsoSections.grid(site: .hip, levels: levels, maskSpan: 55).isEmpty)
+var interrupted = BreathCycle(side: true, started: 0)
+if case .breatheOut = interrupted.add(time: 2, width: nil, speaking: false) {
+  precondition(interrupted.exhale == 2)
+} else { preconditionFailure("Missing depth must not delay the exhale cue") }
+if case .retry = interrupted.add(time: 7.1, width: nil, speaking: false) {} else {
+  preconditionFailure("A missing waist must time out")
+}
+print("Grid resolution and interrupted cue checks passed")
