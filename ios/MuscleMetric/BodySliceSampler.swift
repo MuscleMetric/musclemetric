@@ -1,9 +1,18 @@
 import ARKit
 import Vision
 
+struct ScanLine {
+  let width: Double
+  let start: CGPoint
+  let end: CGPoint
+}
+
 struct BodySlice {
-  let waist: Double?
-  let hip: Double?
+  let waist: ScanLine?
+  let hip: ScanLine?
+  let waistBlocked: Bool
+  let hipBlocked: Bool
+  let levels: ScanLevels
   let centre: CGPoint
   let distance: Float
   let pose: ScanPose
@@ -28,21 +37,51 @@ final class BodySliceSampler {
 
   private let poseRequest = VNDetectHumanBodyPoseRequest()
 
-  private func pose(in handler: VNImageRequestHandler, height: Double, width: Double) -> ScanPose {
-    guard (try? handler.perform([poseRequest])) != nil, let person = poseRequest.results?.first,
-          let joints = try? person.recognizedPoints(.all) else {
-      return ScanPose(shoulders: nil, hips: nil)
-    }
-    typealias Joint = VNHumanBodyPoseObservation.JointName
-    func span(_ left: Joint, _ right: Joint) -> Double? {
-      guard let a = joints[left], let b = joints[right],
-            a.confidence >= 0.4, b.confidence >= 0.4 else { return nil }
-      return Double(abs(a.location.x - b.location.x)) * width / height
-    }
-    return ScanPose(shoulders: span(.leftShoulder, .rightShoulder), hips: span(.leftHip, .rightHip))
+  private struct Skeleton {
+    var pose = ScanPose(shoulders: nil, hips: nil)
+    var levels: ScanLevels?
+    var centre: Double?
+    var arms: [ScanArm] = []
   }
 
-  func sample(_ frame: ARFrame, viewport: CGSize) -> BodySample {
+  private func skeleton(in handler: VNImageRequestHandler, box: CGRect, aspect: Double) -> Skeleton {
+    var result = Skeleton()
+    guard (try? handler.perform([poseRequest])) != nil, let person = poseRequest.results?.first,
+          let joints = try? person.recognizedPoints(.all) else { return result }
+    typealias Joint = VNHumanBodyPoseObservation.JointName
+    // Vision uses an upright image with bottom-left origin. In portrait
+    // raw x increases downwards and raw y increases towards screen left.
+    func point(_ name: Joint) -> ScanArm.Point? {
+      guard let joint = joints[name], joint.confidence >= 0.4 else { return nil }
+      let down = (1.0 - Double(joint.location.y) - Double(box.minX)) / Double(box.width)
+      let across = (1.0 - Double(joint.location.x)) * aspect / Double(box.width)
+      guard (0...1).contains(down), across.isFinite else { return nil }
+      return ScanArm.Point(down: down, across: across)
+    }
+    let ls = point(.leftShoulder), rs = point(.rightShoulder)
+    let lh = point(.leftHip), rh = point(.rightHip)
+    func span(_ a: ScanArm.Point?, _ b: ScanArm.Point?) -> Double? {
+      guard let a = a, let b = b else { return nil }
+      return abs(a.across - b.across)
+    }
+    result.pose = ScanPose(shoulders: span(ls, rs), hips: span(lh, rh))
+    if let a = lh, let b = rh {
+      result.centre = (a.across + b.across) / 2
+      if let l = ls, let r = rs {
+        result.levels = ScanLevels.anchored(shoulder: (l.down + r.down) / 2, pelvis: (a.down + b.down) / 2)
+      }
+    }
+    func addArm(_ shoulder: ScanArm.Point?, _ elbow: ScanArm.Point?, _ wrist: ScanArm.Point?) {
+      guard let elbow = elbow else { return }
+      if let a = shoulder { result.arms.append(ScanArm(start: a, end: elbow)) }
+      if let b = wrist { result.arms.append(ScanArm(start: elbow, end: b)) }
+    }
+    addArm(ls, point(.leftElbow), point(.leftWrist))
+    addArm(rs, point(.rightElbow), point(.rightWrist))
+    return result
+  }
+
+  func sample(_ frame: ARFrame, viewport: CGSize, reference: ScanLevels?, side: Bool) -> BodySample {
     guard case .normal = frame.camera.trackingState,
           let depth = frame.sceneDepth, let confidence = depth.confidenceMap else {
       return .adjust("Waiting for reliable depth. Keep the phone still.")
@@ -106,13 +145,21 @@ final class BodySliceSampler {
       guard confidenceBytes[dy * cStride + dx] >= 1, z.isFinite, z > 0.5, z < 4.5 else { return nil }
       return z
     }
-    // A raised elbow can shift the midpoint of the full silhouette. Centre
-    // the measurement on the torso instead, using the same row as the slice.
+    let aspect = Double(camera.imageResolution.height / camera.imageResolution.width)
+    let joints = skeleton(in: handler, box: raw, aspect: aspect)
+    guard let levels = reference ?? joints.levels else {
+      return .adjust("Face the camera with your shoulders level and your arms clear of your waist.")
+    }
+    let acrossScale = Double(h) * Double(raw.width) / aspect
+    let middle = (minY + maxY) / 2
+    let pelvis = joints.centre.map { Int($0 * acrossScale) } ?? middle
+    let anchor = (minY...maxY).contains(pelvis) ? pelvis : middle
+
     func row(_ fraction: Double) -> Int {
       minX + Int(Double(maxX - minX) * fraction)
     }
     func centralRun(_ x: Int) -> ClosedRange<Int>? {
-      let centre = (minY + maxY) / 2
+      let centre = anchor
       guard foreground(x, centre) else { return nil }
       var left = centre, right = centre
       while left > minY && foreground(x, left - 1) { left -= 1 }
@@ -125,32 +172,58 @@ final class BodySliceSampler {
       return distance(x: x, y: (run.lowerBound + run.upperBound) / 2)
     }
     let depthCue = "I can't get a steady depth reading. Stay in this pose and hold still."
-    guard let z = centreDepth(at: 0.40) ?? centreDepth(at: 0.48) else {
+    guard let z = centreDepth(at: levels.waist) ?? centreDepth(at: levels.hip) else {
       return .adjust(depthCue)
     }
     let fy = Double(camera.intrinsics.columns.1.y) * Double(h) / Double(camera.imageResolution.height)
-    // Measure the central torso independently of the pose check.
-    func width(at fraction: Double) -> Double? {
+    func screenPoint(_ x: Int, _ y: Int) -> CGPoint {
+      let point = CGPoint(x: (CGFloat(x) + 0.5) / CGFloat(w), y: CGFloat(y) / CGFloat(h)).applying(transform)
+      return CGPoint(x: point.x * viewport.width, y: point.y * viewport.height)
+    }
+    // Sample a narrow band and draw the endpoints of the actual median
+    // chord, including the portrait preview crop.
+    func slice(at fraction: Double) -> (line: ScanLine?, blocked: Bool) {
       let x0 = row(fraction)
-      var widths: [Double] = []
-      for x in max(0, x0 - 1)...min(w - 1, x0 + 1) {
-        guard let run = centralRun(x) else { continue }
+      let step = max(1, Int((Double(maxX - minX) * 0.003).rounded()))
+      var lines: [ScanLine] = []
+      var blocked = 0
+      for offset in -2...2 {
+        let x = x0 + offset * step
+        guard x >= minX, x <= maxX, let run = centralRun(x) else { continue }
+        let level = Double(x - minX) / Double(maxX - minX)
+        let bounds = (Double(run.lowerBound) / acrossScale)...(Double(run.upperBound + 1) / acrossScale)
+        if joints.arms.contains(where: { $0.crosses(level, run: bounds) }) {
+          blocked += 1
+          continue
+        }
         let inset = max(2, run.count / 8)
         guard let z1 = distance(x: x, y: run.lowerBound + inset),
               let z2 = distance(x: x, y: run.upperBound - inset),
               abs(z1 - z2) < 0.18, abs(z1 - z) < 0.35, abs(z2 - z) < 0.35 else { continue }
         let chord = Double(run.count) * Double((z1 + z2) / 2) / fy
-        if chord > 0.09 && chord < 0.85 { widths.append(chord) }
+        guard chord > 0.09 && chord < 0.85 else { continue }
+        lines.append(ScanLine(width: chord, start: screenPoint(x, run.upperBound + 1),
+                              end: screenPoint(x, run.lowerBound)))
       }
-      return widths.count >= 2 ? widths.sorted()[widths.count / 2] : nil
+      guard lines.count >= 3 else { return (nil, blocked >= 2) }
+      lines.sort { $0.width < $1.width }
+      let median = lines[lines.count / 2]
+      guard lines.filter({ abs($0.width - median.width) <= 0.0125 }).count >= 3 else {
+        return (nil, false)
+      }
+      return (median, false)
     }
-    let waist = width(at: 0.40), hip = width(at: 0.48)
-    guard waist != nil || hip != nil else { return .adjust(depthCue) }
-    // Vision points are upright and normalised. Use camera pixels to
-    // compensate for the portrait aspect ratio and any mask downsampling.
-    let bodyHeight = Double(raw.width * camera.imageResolution.width)
-    let joints = pose(in: handler, height: bodyHeight, width: Double(camera.imageResolution.height))
-    return .measured(BodySlice(waist: waist, hip: hip, centre: CGPoint(x: box.midX, y: box.midY),
-                               distance: z, pose: joints))
+    let waist = slice(at: levels.waist), hip = slice(at: levels.hip)
+    guard waist.line != nil || hip.line != nil else {
+      if waist.blocked || hip.blocked {
+        return .adjust(side
+          ? "Lift your elbows to chest height to uncover your waist."
+          : "Move both elbows and hands out sideways until there is a gap beside your waist.")
+      }
+      return .adjust(depthCue)
+    }
+    return .measured(BodySlice(waist: waist.line, hip: hip.line,
+      waistBlocked: waist.blocked, hipBlocked: hip.blocked, levels: levels,
+      centre: CGPoint(x: box.midX, y: box.midY), distance: z, pose: joints.pose))
   }
 }

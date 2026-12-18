@@ -19,3 +19,18 @@ it("shows all widths and the reason each circumference is unavailable", () => {
   expect(screen.getByText(/Left \/ right · 2.0 cm · 7.4% \(raw only\)\s+Left side unavailable/)).toBeTruthy();
   expect(screen.getByText(/Left side · Hips · 5 samples · 4.0 cm/)).toBeTruthy();
 });
+
+it("reports the measurement levels, automatic retries and discarded samples", () => {
+  const screen = render(<ScanResults views={[
+    { waist: 0.30, hip: 0.34, levels: { waist: 0.378, hip: 0.47 } },
+    { waist: 0.21, hip: 0.25 },
+    { waist: 0.31, hip: 0.34, retries: ["Waist · Opposite widths disagree (382 mm)"],
+      readings: { waist: { samples: 7, spread: 0.009, rawSpread: 0.052, discarded: 1 } } },
+    { waist: 0.21, hip: 0.25 },
+  ]} />);
+  expect(screen.getByText(/Waist · 37.8%\s+Hips · 47.0%/)).toBeTruthy();
+  expect(screen.getByText(/Back · Retry 1 · Waist · Opposite widths disagree/)).toBeTruthy();
+  expect(screen.getByText(/1 excluded, original spread 5.2 cm/)).toBeTruthy();
+  expect(screen.getByText(/Waist · ≈/)).toBeTruthy();
+  expect(screen.getByText(/Hips · ≈/)).toBeTruthy();
+});

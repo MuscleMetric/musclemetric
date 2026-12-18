@@ -31,12 +31,18 @@ export function ScanResults({ views }: { views: BodyView[] }) {
   const { colors } = useAppTheme();
   const text = { color: colors.text };
   const muted = { color: colors.textMuted };
+  const levels = views[0]?.levels;
+  const retries = views.flatMap((view, index) =>
+    (view.retries ?? []).map((reason, attempt) => viewNames[index] + " · Retry " + (attempt + 1) + " · " + reason)
+  );
   const details = views.flatMap((view, index) => sites.flatMap(site => {
     const info = view.readings?.[site];
     if (!info) return [];
     const spread = info.spread == null ? "—" : cm(info.spread);
+    const filtered = info.discarded && info.rawSpread != null
+      ? " (" + info.discarded + " excluded, original spread " + cm(info.rawSpread) + ")" : "";
     return [viewNames[index] + " · " + (site === "waist" ? "Waist" : "Hips") +
-      " · " + info.samples + " samples · " + spread];
+      " · " + info.samples + " samples · " + spread + filtered];
   }));
   return (
     <View style={[styles.card, { backgroundColor: colors.surface }]}>
@@ -69,14 +75,22 @@ export function ScanResults({ views }: { views: BodyView[] }) {
           </View>
         );
       })}
+      {levels && (
+        <>
+          <Text accessibilityRole="header" style={[styles.heading, text]}>Measurement lines</Text>
+          <Text style={muted}>Position from the top of the outline, set from your front view and reused for each turn.</Text>
+          <Text style={text}>Waist · {(levels.waist * 100).toFixed(1)}%   Hips · {(levels.hip * 100).toFixed(1)}%</Text>
+          <Text style={text}>{retries.length ? retries.join("\n") : "No automatic retries needed"}</Text>
+        </>
+      )}
       {details.length > 0 && (
         <>
           <Text accessibilityRole="header" style={[styles.heading, text]}>Stability during each hold</Text>
-          <Text style={muted}>Each width needs at least 4 samples with a spread of 2.5 cm or less from smallest to largest.</Text>
+          <Text style={muted}>Each width needs 4 or more samples within 2.5 cm. A hold with at least 6 samples can exclude one isolated outlier.</Text>
           <Text selectable style={[text, { lineHeight: 22 }]}>{details.join("\n")}</Text>
         </>
       )}
-      <Text style={muted}>Experimental estimates at fixed heights. Accuracy against a tape measure is still unverified.</Text>
+      <Text style={muted}>These lines approximate the waist and hips. Accuracy against a tape measure is still unverified.</Text>
     </View>
   );
 }

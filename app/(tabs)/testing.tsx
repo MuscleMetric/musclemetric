@@ -59,11 +59,15 @@ export default function Testing() {
         Turn up the volume. Step back and turn a quarter turn to your right each time the voice asks.
       </Text>
       <Text style={{ color: colors.text }}>
-        Front and back · Let your arms hang a hand’s width away from your hips.
+        Front and back · Leave a gap between your waist and both arms, including your elbows.
       </Text>
       <Text style={{ color: colors.text }}>
         Side views · Put each hand on the opposite shoulder. Lift your elbows to chest height so
         the camera can see your waist. Keep looking straight ahead.
+      </Text>
+      <Text style={{ color: colors.text }}>
+        The cyan line shows your waist width and the yellow line shows your hip width.
+        If you hear “rechecking”, stay in the same pose until asked to turn.
       </Text>
       <Text style={{ color: colors.textMuted }}>Wear a fitted top and keep the background clear. Frames stay on this phone. Results last until the next completed scan or you leave Testing.</Text>
     </ScrollView>

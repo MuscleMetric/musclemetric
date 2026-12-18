@@ -40,10 +40,59 @@ final class DemoBodyScan: NSObject {
   }
 }
 
+private final class ScanOverlay {
+  private let line = CAShapeLayer()
+  private let label = UILabel()
+  private let name: String
+
+  init(name: String, color: UIColor) {
+    self.name = name
+    line.strokeColor = color.cgColor
+    line.lineWidth = 3
+    line.lineCap = .round
+    label.backgroundColor = UIColor.black.withAlphaComponent(0.85)
+    label.textColor = color
+    label.font = .monospacedDigitSystemFont(ofSize: 13, weight: .bold)
+    label.layer.cornerRadius = 5
+    label.clipsToBounds = true
+    label.isHidden = true
+  }
+
+  func install(on view: UIView) {
+    view.layer.addSublayer(line)
+    view.addSubview(label)
+  }
+
+  func display(_ reading: ScanLine?) {
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    defer { CATransaction.commit() }
+    guard let reading = reading else {
+      line.path = nil
+      label.isHidden = true
+      return
+    }
+    let path = UIBezierPath()
+    path.move(to: reading.start)
+    path.addLine(to: reading.end)
+    for point in [reading.start, reading.end] {
+      path.move(to: CGPoint(x: point.x, y: point.y - 5))
+      path.addLine(to: CGPoint(x: point.x, y: point.y + 5))
+    }
+    line.path = path.cgPath
+    label.text = "  " + name + String(format: " %.1f cm  ", reading.width * 100)
+    label.sizeToFit()
+    label.center = CGPoint(x: (reading.start.x + reading.end.x) / 2, y: reading.start.y - 14)
+    label.isHidden = false
+  }
+}
+
 private final class ScanController: UIViewController, ARSCNViewDelegate {
   var onClose: (([[String: Any]]?, String?) -> Void)?
   private let camera = ARSCNView()
   private let outline = CAShapeLayer()
+  private let waistOverlay = ScanOverlay(name: "Waist", color: .cyan)
+  private let hipOverlay = ScanOverlay(name: "Hips", color: .yellow)
   private let status = UILabel()
   private let button = UIButton(type: .system)
   private let retry = UIButton(type: .system)
@@ -64,14 +113,19 @@ private final class ScanController: UIViewController, ARSCNViewDelegate {
   private var gaveProgressUpdate = false
   private var holdStart = 0.0
   private var hold: [BodySlice] = []
+  private var calibration: [ScanLevels] = []
+  private var levels: ScanLevels?
+  private var review = ScanReview()
+  private var hadUnresolvedView = false
+  private var leftSide: ScanPose.Widths?
   private var front: ScanPose.Widths?
   private var rows: [[String: Any]] = []
   private var audioSettings: (AVAudioSession.Category, AVAudioSession.Mode, AVAudioSession.CategoryOptions)?
   private let names = ["Front", "Left side", "Back", "Right side"]
   private let instructions = [
-    "Step back and face the rear camera. Leave a hand's width between your hands and hips.",
+    "Step back and face the rear camera. Hold both arms slightly out to your sides. Leave a gap beside your waist.",
     "Turn a quarter turn to your right. Left shoulder towards the phone. Hands on opposite shoulders. Elbows up to chest height. Hold still.",
-    "Turn right another quarter turn. Back to the phone. Lower your arms, a hand's width from your hips. Hold still.",
+    "Turn right another quarter turn. Back to the phone. Lower your arms. Keep your elbows and hands out to the sides, clear of your waist. Hold still.",
     "Turn right one last quarter turn. Right shoulder towards the phone. Hands on opposite shoulders. Elbows up to chest height. Hold still."
   ]
   private var isSide: Bool { rows.count == 1 || rows.count == 3 }
@@ -91,6 +145,8 @@ private final class ScanController: UIViewController, ARSCNViewDelegate {
     outline.lineWidth = 3
     outline.lineDashPattern = [8, 5]
     view.layer.addSublayer(outline)
+    waistOverlay.install(on: view)
+    hipOverlay.install(on: view)
 
     status.numberOfLines = 0
     status.textColor = .white
@@ -191,6 +247,10 @@ private final class ScanController: UIViewController, ARSCNViewDelegate {
   }
 
   private func beginStage(retrying: Bool = false) {
+    review = ScanReview()
+    calibration.removeAll()
+    if rows.isEmpty { levels = nil }
+    clearLines()
     givingInstructions = true
     corrections = ScanCorrections()
     lastIssue = ""
@@ -230,14 +290,20 @@ private final class ScanController: UIViewController, ARSCNViewDelegate {
     }
     guard !reading, let frame = camera.session.currentFrame,
           frame.timestamp != lastFrame else { return }
-    if lastFrame >= 0 && frame.timestamp - lastFrame > 1 { hold.removeAll() }
+    if lastFrame >= 0 && frame.timestamp - lastFrame > 1 {
+      hold.removeAll()
+      calibration.removeAll()
+      clearLines()
+    }
     lastFrame = frame.timestamp
     reading = true
     let size = camera.bounds.size
     let started = stageStart
+    let reference = levels
+    let side = isSide
     worker.async { [weak self] in
       guard let self = self else { return }
-      let result = autoreleasepool { self.sampler.sample(frame, viewport: size) }
+      let result = autoreleasepool { self.sampler.sample(frame, viewport: size, reference: reference, side: side) }
       DispatchQueue.main.async {
         self.reading = false
         if !self.finished && !self.closing && self.stageStart == started { self.consume(result) }
@@ -245,7 +311,14 @@ private final class ScanController: UIViewController, ARSCNViewDelegate {
     }
   }
 
+  private func clearLines() {
+    waistOverlay.display(nil)
+    hipOverlay.display(nil)
+  }
+
   private func adjust(_ text: String, sustained: Bool = false) {
+    clearLines()
+    calibration.removeAll()
     lastIssue = text
     hold.removeAll()
     outline.strokeColor = UIColor.white.cgColor
@@ -261,6 +334,20 @@ private final class ScanController: UIViewController, ARSCNViewDelegate {
       return
     }
     let now = CACurrentMediaTime()
+    if levels == nil {
+      guard measure.pose.canCalibrate else {
+        adjust("Stand square to the phone so both shoulders and hips are visible.")
+        return
+      }
+      calibration.append(measure.levels)
+      if calibration.count > 3 { calibration.removeFirst() }
+      status.text = "1 of 4 · Front\nFinding your waist and hips…"
+      if calibration.count == 3 { levels = ScanLevels.consensus(calibration) }
+      // The front itself must be sampled again at the locked levels.
+      return
+    }
+    waistOverlay.display(measure.waist)
+    hipOverlay.display(measure.hip)
     if let first = hold.first, abs(first.distance - measure.distance) > 0.06 ||
         abs(first.centre.x - measure.centre.x) > 0.025 ||
         abs(first.centre.y - measure.centre.y) > 0.025 {
@@ -271,9 +358,9 @@ private final class ScanController: UIViewController, ARSCNViewDelegate {
     outline.strokeColor = UIColor.systemGreen.cgColor
     status.text = "\(rows.count + 1) of 4 · \(names[rows.count])\nHold still…"
     guard hold.count >= 5, now - holdStart >= 1.5 else { return }
-    let waistReading = ScanReading(hold.compactMap { $0.waist })
-    let hipReading = ScanReading(hold.compactMap { $0.hip })
-    let waist = waistReading.accepted, hip = hipReading.accepted
+    let currentWaist = ScanReading(hold.compactMap { $0.waist?.width })
+    let currentHip = ScanReading(hold.compactMap { $0.hip?.width })
+    let waist = currentWaist.accepted, hip = currentHip.accepted
     guard waist != nil || hip != nil else {
       adjust(isSide ? "Keep your elbows up at chest height and hold still."
                     : "Keep your hands a hand's width from your hips and hold still.", sustained: true)
@@ -288,7 +375,6 @@ private final class ScanController: UIViewController, ARSCNViewDelegate {
         adjust("Face the phone with both shoulders square to the camera.", sustained: true)
         return
       }
-      front = widths
     } else if isSide && pose != .profile {
       let shoulder = rows.count == 1 ? "left" : "right"
       adjust(pose == .broad
@@ -299,12 +385,40 @@ private final class ScanController: UIViewController, ARSCNViewDelegate {
       adjust("Face directly away from the phone. Lower both arms slightly away from your hips.", sustained: true)
       return
     }
-    rows.append(["readings": ["waist": waistReading.details, "hip": hipReading.details],
-                 "waist": waist.map { NSNumber(value: $0) } as Any? ?? NSNull(),
-                 "hip": hip.map { NSNumber(value: $0) } as Any? ?? NSNull()])
+    let opposite = rows.count == 2 ? front : (rows.count == 3 ? leftSide : nil)
+    if let issue = review.check(waist: currentWaist, hip: currentHip, opposite: opposite,
+                                waistBlocked: hold.filter { $0.waistBlocked }.count,
+                                hipBlocked: hold.filter { $0.hipBlocked }.count) {
+      let site = review.waist == nil ? "waist" : "hips"
+      let advice: String
+      switch issue {
+      case .arm, .mismatch:
+        advice = isSide
+          ? "Keep your hips side-on and lift your elbows to chest height."
+          : "Move your elbows and hands slightly out to each side."
+      default:
+        advice = "Keep your feet still and breathe normally."
+      }
+      let message = "Rechecking your \(site). \(advice)"
+      adjust(message, sustained: true)
+      readyAfter = now + 1.25
+      return
+    }
+    let waistReading = review.waist ?? currentWaist
+    let hipReading = review.hip ?? currentHip
+    let captured = ScanPose.Widths(waist: waistReading.accepted, hip: hipReading.accepted)
+    if rows.isEmpty { front = captured }
+    if rows.count == 1 { leftSide = captured }
+    rows.append(["retries": review.retries, "levels": ["waist": measure.levels.waist, "hip": measure.levels.hip],
+                 "readings": ["waist": waistReading.details, "hip": hipReading.details],
+                 "waist": captured.waist.map { NSNumber(value: $0) } as Any? ?? NSNull(),
+                 "hip": captured.hip.map { NSNumber(value: $0) } as Any? ?? NSNull()])
+    if review.waist == nil || review.hip == nil { hadUnresolvedView = true }
     if rows.count < 4 { beginStage(); return }
     finishCapture()
-    let text = "All four views captured. Turn back to check your results."
+    let text = hadUnresolvedView
+      ? "Four views captured. Some readings need another scan. Turn back to see the details."
+      : "All four views captured. Turn back to check your results."
     status.text = text
     button.setTitle("See results", for: .normal)
     speak(text)
@@ -312,6 +426,7 @@ private final class ScanController: UIViewController, ARSCNViewDelegate {
 
   private func finishCapture() {
     finished = true
+    clearLines()
     if let previous = previousIdleTimerSetting {
       UIApplication.shared.isIdleTimerDisabled = previous
       previousIdleTimerSetting = nil

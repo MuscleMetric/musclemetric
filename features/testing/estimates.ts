@@ -1,6 +1,8 @@
 export type Site = "waist" | "hip";
 export type Reading = {
   samples: number;
+  discarded?: number;
+  rawSpread?: number;
   median?: number;
   spread?: number;
   reason?: "insufficient" | "unstable";
@@ -9,6 +11,8 @@ export type Reading = {
 export type BodyView = {
   waist: number | null;
   hip: number | null;
+  retries?: string[];
+  levels?: Record<Site, number>;
   readings?: Partial<Record<Site, Reading>>;
 };
 

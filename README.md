@@ -22,7 +22,12 @@ EXPO_PUBLIC_TESTING=1 SENTRY_DISABLE_AUTO_UPLOAD=true npx expo run:ios --configu
 ```
 
 The first demo uses the rear LiDAR camera in portrait and spoken cues for four standing
-views. Waist and hip are fixed-height ellipse estimates, pending comparison with tape.
+views. Three stable front frames locate the shoulders and hips. The app uses those
+joints to estimate the waist and hip levels, then keeps their relative heights for
+all four views. Cyan and yellow lines show the sampled widths. These are approximate
+sites, pending validation against tape. A view can retry twice for a poor reading or
+an opposite width gap over 10%. The results show any remaining disagreement.
+Run the Swift checks on macOS with the command at the top of ios/ScanTests/main.swift.
 Frames and results stay in memory. Promote individual demos separately after review.
 
 ## Product overview
