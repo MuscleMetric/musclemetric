@@ -10,6 +10,29 @@ jest.mock("expo-router", () => ({
   router: { push: jest.fn() },
 }));
 
+jest.mock("@/lib/authContext", () => ({
+  useAuth: () => ({ session: null }),
+}));
+
+jest.mock("@/lib/logger", () => ({
+  log: { error: jest.fn(), warn: jest.fn(), info: jest.fn() },
+}));
+
+jest.mock("@/ui", () => ({
+  Screen: ({ children }: { children?: React.ReactNode }) => children ?? null,
+  LoadingScreen: () => null,
+  ErrorState: () => null,
+  AuthRequiredState: () => null,
+}));
+
+jest.mock("@/app/features/workouts/data/useWorkoutsTab", () => ({
+  useWorkoutsTab: () => ({ loading: false, error: null, data: null, refetch: jest.fn() }),
+}));
+
+jest.mock("@/app/features/workouts/components/CreateWorkoutModal", () => ({
+  CreateWorkoutModal: () => null,
+}));
+
 jest.mock("@/lib/useAppTheme", () => ({
   useAppTheme: () => ({
     colors: { bg: "#fff" },
