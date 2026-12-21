@@ -86,7 +86,7 @@ export default function WorkoutsHome() {
   );
 }
 
-function StateRenderer({
+export function StateRenderer({
   payload,
   userId,
   onOpenCreate,
@@ -146,6 +146,20 @@ function StateRenderer({
   if (payload.state === "no_plan") {
     return (
       <>
+        <OptionalSessionsSection
+          optional={{
+            title: "Start a workout",
+            actionCreate: false,
+            items: [],
+          }}
+          onOpenCreate={onOpenCreate}
+          onQuickStart={() =>
+            router.push({
+              pathname: "/features/workouts/live",
+            })
+          }
+        />
+
         <NoPlanCtaSection
           workoutsTotal={payload.workoutsTotal ?? 0}
           onPress={() => router.push(ROUTES.planCreate)}
