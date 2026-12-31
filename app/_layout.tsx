@@ -195,8 +195,12 @@ function RootNavigator() {
           />
         </Stack>
 
-        <ResumeWorkoutGate />
-        <ActiveWorkoutBar />
+        {pathname !== "/coach" && (
+          <>
+            <ResumeWorkoutGate />
+            <ActiveWorkoutBar />
+          </>
+        )}
 
         {showSplash ? (
           <View style={StyleSheet.absoluteFill} pointerEvents="auto">

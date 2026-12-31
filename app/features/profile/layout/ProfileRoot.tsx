@@ -1,3 +1,4 @@
+import { CoachSwitch } from "@/features/coach/store";
 import React from "react";
 import { ScrollView, StatusBar, RefreshControl, View } from "react-native";
 
@@ -75,6 +76,7 @@ export default function ProfileRoot() {
           />
         }
       >
+        <CoachSwitch />
         {variant === "new_user" ? (
           <NewUserProfile data={data!} />
         ) : variant === "experienced_with_plan" ? (
