@@ -98,7 +98,7 @@ export function addSet(
     ? baseSets[baseSets.length - 1].setNumber
     : 0;
 
-  const nextSetNumber = Math.min(20, lastSetNum + 1);
+  const nextSetNumber = lastSetNum + 1;
 
   const newSet: LiveSetDraft = {
     setNumber: nextSetNumber,
@@ -584,7 +584,7 @@ export function swapExerciseById(
 }
 
 function makeEmptyBaseSets(count: number): LiveSetDraft[] {
-  const n = clamp(count, 1, 20);
+  const n = Math.max(1, Math.floor(count));
   const out: LiveSetDraft[] = [];
   for (let i = 1; i <= n; i++) {
     out.push({
