@@ -1,0 +1,2167 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <meta name="color-scheme" content="light dark" />
+    <title>MuscleMetric Coach · Compare designs</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        font-family:
+          -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+        --fg: light-dark(#1c2924, #f1f5f2);
+        --weak: light-dark(#56665f, #afbfb7);
+        --press: light-dark(#e5eee9, #23332b);
+        --outline: light-dark(#cbd7d0, #405047);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        color: var(--fg);
+        -webkit-font-smoothing: antialiased;
+      }
+      button,
+      input,
+      select {
+        font: inherit;
+        color: inherit;
+        min-width: 0;
+      }
+      button,
+      select {
+        cursor: pointer;
+      }
+      button {
+        background: none;
+        text-align: inherit;
+        border: 0;
+        padding: 0;
+        min-height: 44px;
+        touch-action: manipulation;
+        transition:
+          opacity 0.13s,
+          transform 0.13s;
+        -webkit-tap-highlight-color: transparent;
+      }
+      button:active {
+        opacity: 0.68;
+        transform: scale(0.985);
+      }
+      button:disabled {
+        opacity: 0.45;
+        cursor: default;
+      }
+      svg {
+        display: block;
+        flex: none;
+      }
+      h1,
+      h2,
+      h3,
+      p {
+        margin: 0;
+        text-wrap: pretty;
+      }
+      h1 {
+        font-size: 2.06rem;
+        line-height: 1.09;
+        letter-spacing: -0.038em;
+      }
+      h2 {
+        font-size: 1.26rem;
+        letter-spacing: -0.025em;
+      }
+      h3 {
+        font-size: 1.055rem;
+        letter-spacing: -0.012em;
+      }
+      strong,
+      b,
+      h3 {
+        font-weight: 620;
+      }
+      small,
+      .sub {
+        display: block;
+        font-size: 0.865rem;
+        line-height: 1.35;
+        color: var(--coach-muted, var(--weak));
+        font-weight: 400;
+        letter-spacing: normal;
+      }
+      small {
+        margin-top: 3px;
+      }
+      .line,
+      .row,
+      .top,
+      .between,
+      .square,
+      .avatar,
+      .tabs button,
+      .switch,
+      .choice,
+      .action,
+      .label,
+      .rail {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .between,
+      .top {
+        justify-content: space-between;
+      }
+      .grow {
+        flex: 1;
+        min-width: 0;
+      }
+      .square,
+      .avatar,
+      .action {
+        justify-content: center;
+      }
+      .square {
+        min-width: 44px;
+        min-height: 44px;
+      }
+      .stage {
+        max-width: 706px;
+        display: flex;
+        justify-content: center;
+        align-items: flex-start;
+        gap: 28px;
+        margin: auto;
+        padding-top: env(safe-area-inset-top);
+      }
+      aside {
+        width: 222px;
+        padding-top: 22px;
+        flex: none;
+      }
+      aside h2 {
+        font-size: 1rem;
+        margin: 28px 0 10px;
+      }
+      .choice,
+      .shortcut {
+        width: 100%;
+        border-radius: 12px;
+        padding: 10px;
+        line-height: 1.28;
+      }
+      .choice {
+        align-items: flex-start;
+        margin-bottom: 5px;
+      }
+      .choice span:first-child {
+        font-size: 0.8rem;
+        line-height: 1.7;
+        font-weight: 700;
+      }
+      .choice small {
+        font-size: 0.81rem;
+      }
+      aside [aria-pressed="true"] {
+        background: var(--press);
+      }
+      aside p {
+        font-size: 0.84rem;
+        line-height: 1.48;
+        color: var(--weak);
+        margin: 17px 0;
+      }
+      .rail {
+        margin-top: 10px;
+        gap: 5px;
+      }
+      .rail button {
+        font-size: 0.87rem;
+        gap: 6px;
+      }
+      .rail button:first-child {
+        margin-right: auto;
+      }
+      #compact,
+      #short {
+        display: none;
+      }
+      .phone {
+        position: relative;
+        isolation: isolate;
+        display: flex;
+        flex-direction: column;
+        width: min(100%, 393px);
+        height: 792px;
+        overflow: hidden;
+        container-type: inline-size;
+        border-radius: 32px;
+        box-shadow:
+          0 0 0 1px var(--outline),
+          0 11px 23px -14px #0c30253b;
+        color: var(--ink);
+        background: var(--paper);
+        font-size: 1rem;
+        line-height: 1.25;
+        letter-spacing: -0.01em;
+        font-variant-numeric: tabular-nums;
+        --paper: #f3f5f4;
+        --panel: #fff;
+        --ink: #10211a;
+        --coach-muted: #596962;
+        --green: #006945;
+        --wash: #dbf3e6;
+        --hair: #dfe7e2;
+        --solid: #006a48;
+        --radius: 17px;
+        --pad: 18px;
+        color-scheme: light;
+      }
+      .phone[data-kind="B"] {
+        --paper: #fafbf7;
+        --ink: #0c271c;
+        --wash: #ddf4d1;
+        --solid: #005637;
+        --radius: 22px;
+      }
+      .phone[data-kind="C"] {
+        --paper: #fff;
+        --panel: #f4f7f6;
+        --hair: #dde5e0;
+        --radius: 10px;
+        --pad: 16px;
+        --ink: #15271f;
+      }
+      .phone[data-dark="true"] {
+        color-scheme: dark;
+        --paper: #0b110f;
+        --panel: #19231f;
+        --ink: #f2f6f3;
+        --coach-muted: #acbdb4;
+        --green: #6ce3ad;
+        --wash: #113e2d;
+        --hair: #324139;
+        --solid: #08744f;
+      }
+      .phone[data-kind="B"][data-dark="true"] {
+        --paper: #0d1712;
+        --panel: #1a2a21;
+        --wash: #214a32;
+        --green: #acf88e;
+      }
+      .top {
+        padding: 10px var(--pad) 3px;
+        flex: none;
+        min-height: 57px;
+        gap: 3px;
+      }
+      .top .square {
+        color: var(--green);
+      }
+      .top .square:last-child {
+        margin-right: -8px;
+      }
+      .top .square:first-child {
+        margin-left: -6px;
+      }
+      .brand {
+        display: flex;
+        gap: 5px;
+        align-items: center;
+        color: var(--green);
+        font-size: 0.95rem;
+        font-weight: 680;
+        letter-spacing: -0.025em;
+      }
+      .brand span {
+        font-weight: 470;
+        color: var(--coach-muted);
+      }
+      #page {
+        overflow: auto;
+        overscroll-behavior: contain;
+        flex: 1;
+        scrollbar-width: none;
+        padding: 7px var(--pad) 24px;
+        scroll-padding-block: 20px;
+        overflow-wrap: anywhere;
+      }
+      .intro {
+        margin: 1px 0 18px;
+      }
+      .intro small {
+        font-size: 0.94rem;
+      }
+      .group {
+        background: var(--panel);
+        border-radius: var(--radius);
+        overflow: hidden;
+      }
+      .row {
+        min-height: 62px;
+        width: 100%;
+        padding: 11px 13px;
+        gap: 11px;
+      }
+      .row + .row {
+        border-top: 1px solid var(--hair);
+      }
+      .row > svg:last-child {
+        color: var(--coach-muted);
+      }
+      .row small {
+        font-size: 0.83rem;
+      }
+      .row .end {
+        text-align: right;
+        font-size: 0.87rem;
+      }
+      .row .end b {
+        display: block;
+        color: var(--green);
+      }
+      .row > time {
+        width: 46px;
+        flex: none;
+        font-weight: 590;
+        font-size: 0.9rem;
+      }
+      .avatar {
+        flex: none;
+        width: 41px;
+        height: 41px;
+        border-radius: 50%;
+        font-weight: 630;
+        font-size: 0.88rem;
+        background: var(--wash);
+        color: var(--green);
+      }
+      .avatar.lg {
+        width: 55px;
+        height: 55px;
+        font-size: 1.09rem;
+      }
+      .avatar.tiny {
+        width: 33px;
+        height: 33px;
+        font-size: 0.79rem;
+      }
+      .label {
+        font-size: 0.76rem;
+        letter-spacing: 0.065em;
+        text-transform: uppercase;
+        font-weight: 670;
+        color: var(--green);
+        gap: 6px;
+      }
+      .section {
+        margin: 15px 0 4px;
+        min-height: 41px;
+      }
+      .link {
+        color: var(--green);
+        font-weight: 560;
+        font-size: 0.92rem;
+      }
+      .action {
+        border-radius: 13px;
+        background: var(--solid);
+        color: white;
+        min-height: 49px;
+        width: 100%;
+        padding: 9px 12px;
+        font-weight: 630;
+        letter-spacing: -0.01em;
+      }
+      .soft {
+        background: var(--wash);
+        color: var(--green);
+      }
+      .hero {
+        display: block;
+        text-align: left;
+        width: 100%;
+        border-radius: var(--radius);
+        padding: 17px 16px;
+        background: var(--wash);
+        color: var(--ink);
+      }
+      .hero h2 {
+        font-size: 1.37rem;
+      }
+      .hero .person {
+        margin: 17px 0 15px;
+      }
+      .hero .avatar {
+        background: var(--panel);
+        color: var(--green);
+      }
+      .hero .foot {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        font-weight: 570;
+        color: var(--green);
+        font-size: 0.915rem;
+      }
+      .hero .foot svg:last-child {
+        margin-left: auto;
+      }
+      .hero .sub {
+        margin-top: 4px;
+      }
+      .tabs {
+        padding: 6px 5px max(8px, env(safe-area-inset-bottom));
+        border-top: 1px solid var(--hair);
+        display: flex;
+        background: color-mix(in srgb, var(--panel) 80%, var(--paper));
+      }
+      .tabs button {
+        flex: 1;
+        flex-direction: column;
+        justify-content: center;
+        gap: 4px;
+        font-weight: 540;
+        font-size: 0.7rem;
+        min-height: 51px;
+        color: var(--coach-muted);
+      }
+      .tabs button[aria-pressed="true"] {
+        color: var(--green);
+        font-weight: 710;
+      }
+      .tabs button[aria-pressed="true"] svg {
+        stroke-width: 2.5;
+      }
+      .switch {
+        border-radius: 11px;
+        gap: 1px;
+        background: color-mix(in srgb, var(--coach-muted) 12%, transparent);
+        margin: 10px 0 14px;
+        padding: 3px;
+      }
+      .switch button {
+        flex: 1;
+        font-size: 0.86rem;
+        min-height: 39px;
+        text-align: center;
+        padding: 0 3px;
+        font-weight: 530;
+        border-radius: 9px;
+      }
+      .switch [aria-pressed="true"] {
+        background: var(--panel);
+        font-weight: 660;
+        box-shadow: 0 1px 4px #0d271d20;
+      }
+      .search {
+        background: color-mix(in srgb, var(--coach-muted) 11%, transparent);
+        color: var(--coach-muted);
+        border-radius: 12px;
+        padding: 0 11px;
+        min-height: 44px;
+      }
+      .search input {
+        width: 100%;
+        border: 0;
+        background: none;
+        color: var(--ink);
+        min-height: 44px;
+        font-size: 1rem;
+      }
+      .search input::placeholder {
+        color: var(--coach-muted);
+      }
+      .pad {
+        padding: 16px;
+      }
+      .note {
+        font-size: 0.97rem;
+        line-height: 1.42;
+        margin-top: 7px;
+      }
+      .space {
+        margin-top: 12px;
+      }
+      .metrics {
+        display: flex;
+        justify-content: space-around;
+        gap: 6px;
+        padding: 14px 0;
+        text-align: center;
+      }
+      .metrics > div {
+        flex: 1;
+      }
+      .metrics b {
+        font-size: 1.48rem;
+        letter-spacing: -0.035em;
+      }
+      .metrics small {
+        font-size: 0.77rem;
+      }
+      .metrics > div + div {
+        border-left: 1px solid var(--hair);
+      }
+      .week {
+        display: flex;
+        justify-content: space-between;
+        margin: 15px 0;
+      }
+      .week button {
+        flex: 1;
+        min-height: 68px;
+        text-align: center;
+        font-weight: 600;
+        border-radius: 13px;
+      }
+      .week button[aria-pressed="true"] {
+        background: var(--solid);
+        color: white;
+      }
+      .week button[aria-pressed="true"] small {
+        color: inherit;
+      }
+      .week small {
+        margin: 0 0 4px;
+        font-size: 0.74rem;
+      }
+      .week button:after {
+        display: block;
+        content: "";
+        width: 5px;
+        height: 5px;
+        border-radius: 50%;
+        background: currentColor;
+        margin: 5px auto 0;
+      }
+      .week button.free:after {
+        opacity: 0;
+      }
+      .empty {
+        text-align: center;
+        padding: 30px 12px;
+        color: var(--coach-muted);
+      }
+      .empty h3 {
+        margin-bottom: 5px;
+        color: var(--ink);
+      }
+      #mask {
+        position: absolute;
+        inset: 0;
+        background: #02170f66;
+        z-index: 5;
+        display: flex;
+        align-items: flex-end;
+      }
+      #mask[hidden],
+      [hidden] {
+        display: none !important;
+      }
+      .sheet {
+        border-radius: 24px 24px 0 0;
+        padding: 13px var(--pad) 24px;
+        background: var(--paper);
+        width: 100%;
+        max-height: 92%;
+        overflow: auto;
+        overscroll-behavior: contain;
+      }
+      .sheet .group,
+      .sheet .action {
+        margin-top: 12px;
+      }
+      .sheet .action + .action {
+        margin-top: 7px;
+      }
+      .set {
+        display: grid;
+        grid-template-columns: 24px 1fr 64px 56px 44px;
+        align-items: center;
+        gap: 5px;
+        padding: 6px 10px;
+        border-top: 1px solid var(--hair);
+        font-size: 0.86rem;
+      }
+      .set input {
+        width: 100%;
+        height: 44px;
+        text-align: center;
+        border-radius: 9px;
+        background: var(--paper);
+        font-size: 1rem;
+        border: 1px solid var(--hair);
+        font-weight: 580;
+      }
+      .set button {
+        background: var(--paper);
+        border: 1px solid var(--hair);
+        color: var(--coach-muted);
+        border-radius: 10px;
+      }
+      .set.done button {
+        background: var(--solid);
+        color: white;
+      }
+      .set.done input {
+        background: var(--wash);
+        color: var(--green);
+      }
+      .set.head {
+        font-size: 0.78rem;
+        color: var(--coach-muted);
+        padding-block: 9px;
+      }
+      .alert {
+        font-weight: 550;
+        color: var(--green);
+        font-size: 0.9rem;
+        padding-top: 6px;
+      }
+      .resume {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        background: var(--solid);
+        color: white;
+        padding: 7px 18px;
+        font-size: 0.9rem;
+      }
+      .timer {
+        font-weight: 680;
+        letter-spacing: -0.03em;
+        color: var(--green);
+      }
+      .big {
+        font-size: 2.2rem;
+      }
+      button:focus-visible,
+      input:focus-visible,
+      select:focus-visible {
+        outline: 3px solid var(--green, #168967);
+        outline-offset: -3px;
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        .sheet {
+          animation: up 0.23s ease-out;
+        }
+        @keyframes up {
+          from {
+            transform: translateY(26px);
+            opacity: 0.6;
+          }
+        }
+      }
+      @media (max-width: 666px) {
+        .stage {
+          display: block;
+          max-width: 410px;
+        }
+        aside {
+          width: 100%;
+          padding: 0 0 7px;
+        }
+        aside .wide,
+        aside p,
+        aside .choice {
+          display: none;
+        }
+        #compact {
+          display: flex;
+          flex: 1;
+          margin: 0 4px 0 0;
+          background: var(--press);
+        }
+        #compact button {
+          font-size: clamp(0.73rem, 3.3vw, 0.81rem);
+          min-height: 44px;
+          flex: auto;
+          padding: 0 2px;
+        }
+        #compact [aria-pressed="true"] {
+          background: light-dark(white, #394b41);
+        }
+        .rail {
+          margin: 0;
+          gap: 0;
+        }
+        .rail .word {
+          display: none;
+        }
+        .phone {
+          width: 100%;
+          max-width: 410px;
+          border-radius: 23px;
+        }
+        #short {
+          display: block;
+          margin: 8px auto;
+          font-size: 0.79rem;
+          color: var(--weak);
+          text-align: center;
+        }
+      }
+      @container (max-width:350px) {
+        #page,
+        .top {
+          --pad: 12px;
+        }
+        .row {
+          gap: 7px;
+          padding: 10px 8px;
+        }
+        .row .avatar {
+          width: 34px;
+          height: 34px;
+          font-size: 0.78rem;
+        }
+        .row > time {
+          width: 41px;
+          font-size: 0.81rem;
+        }
+        .set {
+          grid-template-columns: 19px 1fr 52px 46px 44px;
+          padding-inline: 5px;
+          gap: 3px;
+        }
+        .set.head,
+        .set {
+          font-size: 0.75rem;
+        }
+        .metrics small {
+          font-size: 0.7rem;
+        }
+        .tabs button {
+          font-size: 0.62rem;
+        }
+      }
+
+      /* Performance prioritises the next effort and completed volume. */
+      [data-kind="B"] h1 {
+        font-size: 2.42rem;
+        font-weight: 810;
+      }
+      [data-kind="B"] h2 {
+        font-weight: 740;
+      }
+      [data-kind="B"] .hero {
+        position: relative;
+        overflow: hidden;
+        background: #00432f;
+        color: #f9fff7;
+        --green: #c3ff94;
+        --coach-muted: #d0eadc;
+      }
+      .track {
+        position: absolute;
+        right: 0;
+        top: 0;
+        height: 100%;
+        width: 44%;
+        opacity: 0.53;
+        pointer-events: none;
+      }
+      [data-kind="B"] .hero .person {
+        position: relative;
+        display: block;
+        margin: 20px 0;
+      }
+      [data-kind="B"] .hero h2 {
+        font-size: 1.86rem;
+        letter-spacing: -0.035em;
+      }
+      [data-kind="B"] .hero .foot {
+        position: relative;
+        justify-content: center;
+        background: #c2fb9d;
+        color: #0e3922;
+        min-height: 44px;
+        border-radius: 12px;
+      }
+      [data-kind="B"] .hero .foot svg {
+        margin-left: 3px;
+      }
+      [data-kind="B"] .metrics {
+        text-align: left;
+        padding: 6px 0 15px;
+      }
+      [data-kind="B"] .metrics > div + div {
+        padding-left: 16px;
+      }
+      [data-kind="B"] .metrics b {
+        font-size: 1.85rem;
+      }
+      [data-kind="B"] .row {
+        padding-inline: 3px;
+      }
+      [data-kind="B"] .group:has(> .row) {
+        background: none;
+        border-radius: 0;
+      }
+      [data-kind="B"] .tabs {
+        border: 0;
+        background: var(--panel);
+      }
+      [data-kind="B"] .tabs button[aria-pressed="true"] {
+        background: var(--wash);
+        border-radius: 16px;
+      }
+      [data-kind="B"] .action:not(.soft) {
+        background: #b5f989;
+        color: #0b3321;
+      }
+      [data-kind="B"] .set.done button {
+        background: #b5f989;
+        color: #0b3321;
+      }
+      .bars {
+        display: flex;
+        align-items: end;
+        gap: 4px;
+        height: 36px;
+        width: 70px;
+      }
+      .bars i {
+        flex: 1;
+        border-radius: 3px;
+        background: var(--wash);
+      }
+      .bars i:last-child {
+        background: var(--green);
+      }
+      /* Professional keeps the day in one chronological list. */
+      [data-kind="C"] h1 {
+        font-size: 1.66rem;
+      }
+      [data-kind="C"] h2 {
+        font-size: 1.1rem;
+      }
+      [data-kind="C"] .row {
+        padding: 8px 3px;
+        gap: 9px;
+        min-height: 58px;
+      }
+      [data-kind="C"] .group:has(> .row) {
+        background: none;
+        border-radius: 0;
+      }
+      [data-kind="C"] .row .avatar {
+        height: 33px;
+        width: 33px;
+        font-size: 0.77rem;
+      }
+      [data-kind="C"] .section {
+        margin: 13px 0 0;
+        border-bottom: 1px solid var(--hair);
+      }
+      [data-kind="C"] .hero {
+        padding: 12px;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        text-align: left;
+        margin-block: 5px;
+      }
+      [data-kind="C"] .hero .person {
+        margin: 0;
+      }
+      [data-kind="C"] .hero .label {
+        font-size: 0.87rem;
+        letter-spacing: 0;
+      }
+      [data-kind="C"] .hero h2 {
+        font-size: 1rem;
+      }
+      [data-kind="C"] .hero .foot {
+        font-size: 0.84rem;
+      }
+      [data-kind="C"] .metrics {
+        padding: 12px;
+        background: var(--panel);
+        border-radius: 12px;
+      }
+      [data-kind="C"] .metrics b {
+        font-size: 1.2rem;
+      }
+      [data-kind="C"] .intro {
+        margin-bottom: 12px;
+      }
+      [data-kind="C"] .intro small {
+        font-size: 0.88rem;
+      }
+      [data-kind="C"] .tabs {
+        background: var(--paper);
+      }
+      [data-kind="C"] .action {
+        border-radius: 9px;
+      }
+      .slot {
+        background: var(--wash);
+        color: var(--green);
+        padding: 0 12px;
+        border-radius: 12px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 0.85rem;
+        font-weight: 560;
+        width: 100%;
+        margin: 8px 0;
+      }
+
+      @media (max-width: 359px) {
+        .rail {
+          flex-wrap: wrap;
+          justify-content: flex-end;
+        }
+        #compact {
+          flex-basis: 100%;
+        }
+        .rail button:first-child {
+          margin-right: 0;
+        }
+        .rail:before {
+          content: "Design preview";
+          margin-right: auto;
+          font-size: 0.875rem;
+          color: var(--weak);
+        }
+      }
+
+      @media (max-width: 666px) {
+        .phone {
+          height: 748px;
+        }
+      }
+      @media (max-width: 359px) {
+        .phone {
+          height: 680px;
+        }
+      }
+      #page {
+        padding-bottom: max(24px, env(safe-area-inset-bottom));
+      }
+      [data-kind="B"] .week button {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 4px;
+        font-size: 0.94rem;
+        padding: 7px 0;
+        background: var(--panel);
+      }
+      [data-kind="B"] .week button[aria-pressed="true"] {
+        background: var(--solid);
+      }
+      [data-kind="B"] .week button:after {
+        display: none;
+      }
+      .load {
+        height: 42px;
+        display: flex;
+        align-items: end;
+      }
+      .load i {
+        display: block;
+        width: 15px;
+        border-radius: 5px 5px 2px 2px;
+        background: var(--green);
+      }
+      [aria-pressed="true"] .load i {
+        background: #bbf798;
+      }
+      .interval {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 0.8rem;
+        color: var(--coach-muted);
+        padding: 4px 0 4px 58px;
+      }
+      .interval:after {
+        content: "";
+        flex: 1;
+        border-top: 1px dashed var(--hair);
+      }
+      .phone[data-kind="A"] .hero .avatar {
+        background: var(--panel) !important;
+        color: var(--green) !important;
+      }
+      .phone[data-kind="C"] .hero {
+        padding-inline: 3px 10px;
+      }
+      .phone[data-kind="C"] .hero .label {
+        width: 46px;
+        justify-content: center;
+      }
+      .phone[data-kind="C"] .hero .person {
+        flex: 1;
+        min-width: 0;
+      }
+      .phone[data-kind="C"] .hero .foot {
+        gap: 1px;
+      }
+      .phone[data-kind="B"] .hero .label {
+        position: relative;
+      }
+      .phone[data-kind="B"] .track {
+        width: 38%;
+      }
+      .phone[data-kind="B"] .timer {
+        font-size: 1.5rem;
+      }
+      .phone[data-kind="B"] .avatar:not(.tiny) {
+        border-radius: 14px;
+      }
+      .phone[data-kind="B"] .tabs {
+        gap: 3px;
+      }
+      .phone[data-kind="C"] .week button {
+        border-radius: 6px;
+        min-height: 59px;
+      }
+      .phone[data-kind="C"] .section {
+        min-height: 44px;
+      }
+      .phone[data-kind="C"] .set.head {
+        border: 0;
+      }
+      .phone[data-kind="C"] .set input {
+        background: var(--paper);
+      }
+      .phone[data-kind="C"] .set.done input {
+        background: var(--wash);
+      }
+      .phone .week button[aria-pressed="true"] small {
+        color: #fff;
+      }
+      @container (max-width:350px) {
+        .phone .brand {
+          font-size: 0.83rem;
+          gap: 3px;
+        }
+        .phone .brand svg {
+          display: none;
+        }
+        .phone .hero .foot {
+          font-size: 0.79rem;
+        }
+        .phone h1 {
+          font-size: 1.92rem;
+        }
+        .phone .hero .person {
+          gap: 6px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="stage">
+      <aside aria-label="Compare prototypes"></aside>
+      <div class="phone" data-kind="A">
+        <header class="top"></header>
+        <main id="page" tabindex="-1"></main>
+        <button class="resume" hidden></button>
+        <nav class="tabs" aria-label="Coach"></nav>
+        <div id="mask" hidden>
+          <div
+            class="sheet"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="sheet-title"
+          ></div>
+        </div>
+      </div>
+    </div>
+    <span id="short">Prototype only · Sample data resets on reload</span>
+    <script>
+      "use strict";
+      // All illustrative records and edits stay in this document's memory.
+      const $ = (selector) => document.querySelector(selector);
+      const phone = $(".phone"),
+        page = $("#page"),
+        mask = $("#mask"),
+        sheet = $(".sheet");
+      const paths = {
+        today:
+          "M3 12h2m14 0h2M12 3v2M5.6 5.6 7 7m10 0 1.4-1.4M12 21v-2M5.6 18.4 7 17m10 0 1.4 1.4M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0",
+        clients:
+          "M15 20v-1a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v1M12 7.5a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0M16 4a3.5 3.5 0 0 1 0 7m1 3a5 5 0 0 1 5 5v1",
+        calendar:
+          "M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2M7.5 3v4m9-4v4M3 10h18M7 14h2m4 0h2m-8 3h2",
+        library: "M4 4v16M9 4v16m5-15 6 14m-5-10 3-1",
+        insights: "M4 20v-6m5 6V9m5 11V4m5 16V8",
+        right: "M9 6l6 6-6 6",
+        back: "M15 5l-7 7 7 7",
+        check: "m5 12 5 5L20 6",
+        plus: "M5 12h14M12 5v14",
+        down: "m6 9 6 6 6-6",
+        search: "M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0m-2 5 6 6",
+        x: "m6 6 12 12M6 18 18 6",
+        clock: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2",
+        moon: "M20 15A9 9 0 0 1 9 3a9.2 9.2 0 1 0 11 12Z",
+        reset: "M4 9a8.5 8.5 0 1 1 0 6M4 4v5h5",
+        note: "M6 3h12q2 0 2 2v10l-6 6H6q-2 0-2-2V5q0-2 2-2m2 4h8m-8 4h5m1 10v-6h6",
+        lift: "m7 7 10 10M3 8l5-5m8 18 5-5M5 11l6-6m2 14 6-6M4 4l1.5 1.5m13 13L20 20",
+        logo: "m2 17 5-11 5 11 5-11 5 11M2 12h4m12 0h4",
+        play: "M6 4v16l14-8Z",
+      };
+      const icon = (name, size = 21) =>
+        `<svg width="${size}" height="${size}" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[name]}"/></svg>`;
+      const button = (act, body, cls = "", label = "", pressed) =>
+        `<button data-act="${act}" class="${cls}" ${label ? 'aria-label="' + label + '"' : ""} ${pressed === undefined ? "" : 'aria-pressed="' + pressed + '"'}>${body}</button>`;
+      const arrow = icon("right", 16),
+        sect = (title, extra = "") =>
+          `<div class="section between"><h2>${title}</h2>${extra}</div>`;
+      const line = (title, detail) =>
+        `<div class="grow"><strong>${title}</strong>${detail ? "<small>" + detail + "</small>" : ""}</div>`;
+      const title = (name, detail) =>
+        `<div class="intro"><h1>${name}</h1><small>${detail}</small></div>`;
+      const grouped = (html) => `<div class="group">${html}</div>`;
+      const tabs = ["Today", "Clients", "Calendar", "Library", "Insights"];
+      const directions = ["Native", "Performance", "Professional"],
+        views = ["Today", "Clients", "Profile", "Calendar", "Live"];
+      const people = [
+        [
+          "Maya Ellis",
+          "Lower body A",
+          "Strength foundations",
+          "Build to an 80 kg squat",
+          "Start with two warm-up sets. Maya prefers a wider stance.",
+          6,
+          4,
+          "#d6eee5",
+          "#145e44",
+        ],
+        [
+          "Leo Chen",
+          "Upper body B",
+          "Upper strength",
+          "Eight strict pull-ups",
+          "Ask how the new grips felt last time.",
+          3,
+          3,
+          "#dce8ff",
+          "#254d90",
+        ],
+        [
+          "Ruby Hart",
+          "Full body",
+          "Return to training",
+          "Train three days a week",
+          "Keep the last round optional today.",
+          8,
+          5,
+          "#ffe0d2",
+          "#8f4223",
+        ],
+        [
+          "Sam Reed",
+          "Lower body B",
+          "Strength foundations",
+          "Deadlift 120 kg",
+          "Bring lifting straps for the final block.",
+          2,
+          7,
+          "#e8dfff",
+          "#633795",
+        ],
+        [
+          "Eli James",
+          "Upper body A",
+          "Upper strength",
+          "Bench press 90 kg",
+          "Try the close-grip variation today.",
+          5,
+          6,
+          "#ffe6b3",
+          "#704800",
+        ],
+        [
+          "Nina Ali",
+          "Full body",
+          "Return to training",
+          "Two sessions each week",
+          "Review her new gym schedule.",
+          4,
+          2,
+          "#fcdde5",
+          "#89314e",
+        ],
+      ].map(([name, work, plan, goal, note, balance, week, bg, ink], id) => ({
+        id,
+        name,
+        work,
+        plan,
+        goal,
+        note,
+        balance,
+        week,
+        bg,
+        ink,
+      }));
+      const schedule = [
+        [
+          [1, "09:00"],
+          [2, "11:30"],
+        ],
+        [[4, "10:00"]],
+        [
+          [4, "08:00"],
+          [0, "10:00"],
+          [1, "11:30"],
+          [2, "14:00"],
+          [3, "16:30"],
+        ],
+        [
+          [5, "09:00"],
+          [3, "12:00"],
+        ],
+        [
+          [0, "14:30"],
+          [1, "16:00"],
+        ],
+        [],
+        [],
+      ];
+      const days = [
+        "Monday",
+        "Tuesday",
+        "Wednesday",
+        "Thursday",
+        "Friday",
+        "Saturday",
+        "Sunday",
+      ];
+      const avatar = (id, size = "") => {
+        const p = people[id];
+        return `<div class="avatar ${size}" aria-hidden="true" style="background:${p.bg};color:${p.ink}">${p.name
+          .split(" ")
+          .map((n) => n[0])
+          .join("")}</div>`;
+      };
+      const metrics = (items) =>
+        `<div class="metrics">${items.map(([n, label]) => `<div><b>${n}</b><small>${label}</small></div>`).join("")}</div>`;
+      let kind = "A",
+        dark = matchMedia("(prefers-color-scheme:dark)").matches,
+        view = "Today",
+        id = 0,
+        day = 2,
+        filter = 0,
+        query = "",
+        active = null,
+        records = [],
+        reviews = [],
+        profileTab = 0,
+        previous = "Clients",
+        opener;
+      const key = (d, i) => d + "-" + i;
+      const completed = (d, i) =>
+        d < 2 ||
+        (d === 2 && i === 4) ||
+        records.some((r) => r.key === key(d, i));
+      const balance = (i) =>
+        people[i].balance - records.filter((r) => r.id === i).length;
+      const remaining = () => schedule[2].filter(([i]) => !completed(2, i));
+      const total = () => schedule[2].length;
+      const timeFor = (d, i) => schedule[d].find(([n]) => n === i)?.[1];
+      const nextFor = (i) =>
+        schedule.findIndex((row, d) =>
+          row.some(([n]) => n === i && !completed(d, i)),
+        );
+      const summary = () => [
+        [total() - remaining().length + "/" + total(), "Sessions done"],
+        [remaining().length, "Upcoming"],
+        [2 - reviews.length, "To review"],
+      ];
+      const track = `<svg class="track" preserveAspectRatio="none" viewBox="0 0 152 200" aria-hidden="true" fill="none">${Array.from({ length: 13 }, (_, i) => `<path d="M ${44 + i * 10} -20 C ${185 + i * 6} 92 ${-10 + i * 10} 112 ${14 + i * 12} 234" stroke="#94e398" stroke-width="${i % 4 === 0 ? 2 : 0.8}"/>`).join("")}</svg>`;
+      function hero([i, t]) {
+        const p = people[i],
+          end = String(Number(t.slice(0, 2)) + 1).padStart(2, "0") + t.slice(2),
+          live = active?.key === key(2, i),
+          action = live ? "Resume session" : "Prepare session";
+        if (kind === "C")
+          return button(
+            live ? "resume" : "prep:2:" + i,
+            `<div class="label">${t}</div>${avatar(i, "tiny")}${line(p.name, p.work)}<div class="foot">${live ? "Resume" : "Prep"}${arrow}</div>`,
+            "hero",
+          );
+        return button(
+          live ? "resume" : "prep:2:" + i,
+          `${kind === "B" ? track : ""}<div class="label">${icon("clock", 16)}${live ? "In progress" : "Up next"} · ${t} – ${end}</div>
+ <div class="line person">${kind === "A" ? avatar(i, "lg") : ""}<div><h2>${p.name}</h2><div class="sub">${p.work} · Week ${p.week}</div></div></div><div class="foot">${action}${arrow}</div>`,
+          "hero",
+        );
+      }
+      function appointment([i, t], d) {
+        const done = completed(d, i),
+          live = active?.key === key(d, i);
+        return button(
+          "prep:" + d + ":" + i,
+          `<time>${t}</time>${avatar(i, "tiny")}${line(people[i].name, people[i].work)}${done || live ? '<div class="end"><b>' + (live ? "Live" : "Done") + "</b></div>" : arrow}`,
+          "row",
+        );
+      }
+      function tasks() {
+        const pending = [1, 5].filter((i) => !reviews.includes(i));
+        return (
+          sect("To review", `<span class="sub">${pending.length} left</span>`) +
+          grouped(
+            pending
+              .map((i) =>
+                button(
+                  "review:" + i,
+                  avatar(i, "tiny") +
+                    line(
+                      i === 1 ? "Workout changes" : "Weekly check-in",
+                      people[i].name,
+                    ) +
+                    arrow,
+                  "row",
+                ),
+              )
+              .join("") ||
+              '<div class="pad sub">All caught up for today.</div>',
+          )
+        );
+      }
+      function today() {
+        const left = remaining(),
+          next = left[0],
+          intro = title("Today", "Wednesday, 14 October"),
+          agenda = sect(
+            "Schedule",
+            button("go:Calendar", "Calendar " + arrow, "line link"),
+          );
+        const nextBlock = next
+          ? hero(next)
+          : '<div class="hero"><h2>Sessions complete</h2><small>See tomorrow in Calendar.</small></div>';
+        const list = grouped(
+          schedule[2]
+            .map((pair) =>
+              kind === "C" && pair[0] === next?.[0]
+                ? nextBlock
+                : appointment(pair, 2),
+            )
+            .join(""),
+        );
+        if (kind === "C")
+          return intro + metrics(summary()) + agenda + list + tasks();
+        const later = left.slice(1);
+        const upcoming =
+          sect(
+            "Later today",
+            button("go:Calendar", "Calendar " + arrow, "line link"),
+          ) +
+          grouped(
+            later.map((pair) => appointment(pair, 2)).join("") ||
+              '<div class="pad sub">No later bookings.</div>',
+          );
+        return (
+          intro +
+          (kind === "B" ? metrics(summary()) : "") +
+          nextBlock +
+          (kind === "B" ? tasks() + upcoming : upcoming + tasks())
+        );
+      }
+      function switcher(labels, chosen, act) {
+        return (
+          '<div class="switch">' +
+          labels
+            .map((l, n) => button(act + ":" + n, l, "", "", n === chosen))
+            .join("") +
+          "</div>"
+        );
+      }
+      function bars(p) {
+        return `<div class="bars" aria-label="Week ${p.week} of 8">${Array.from({ length: p.week }, (_, i) => `<i style="height:${10 + i * 3}px"></i>`).join("")}</div>`;
+      }
+      function roster() {
+        const shown = people.filter(
+          (p) =>
+            (!filter ||
+              (filter === 1 && nextFor(p.id) === 2) ||
+              (filter === 2 &&
+                [1, 5].includes(p.id) &&
+                !reviews.includes(p.id))) &&
+            [p.name, p.plan, p.goal]
+              .join(" ")
+              .toLowerCase()
+              .includes(query.toLowerCase().trim()),
+        );
+        return grouped(
+          shown
+            .map((p) => {
+              const d = nextFor(p.id),
+                next =
+                  d < 0
+                    ? "No booking"
+                    : (d === 2 ? "Today" : days[d].slice(0, 3)) +
+                      " " +
+                      timeFor(d, p.id);
+              return button(
+                "profile:" + p.id,
+                avatar(p.id) +
+                  line(
+                    p.name,
+                    kind === "A"
+                      ? p.plan
+                      : kind === "B"
+                        ? "Week " + p.week + " of 8"
+                        : next,
+                  ) +
+                  (kind === "B"
+                    ? bars(p)
+                    : `<div class="end"><b>${balance(p.id)} left</b>${kind === "C" ? "" : `<small>${next}</small>`}</div>`) +
+                  arrow,
+                "row",
+              );
+            })
+            .join("") ||
+            '<div class="empty"><h3>No matches</h3>Try a different name or filter.</div>',
+        );
+      }
+      function clients() {
+        return (
+          title("Clients", people.length + " active clients") +
+          `<label class="search line">${icon("search", 18)}<input type="search" aria-label="Find clients" placeholder="Search name, goal or programme"></label>` +
+          switcher(["All", "Today", "To review"], filter, "filter") +
+          '<div id="roster">' +
+          roster() +
+          "</div>"
+        );
+      }
+
+      function profile() {
+        const p = people[id],
+          d = nextFor(id);
+        const header = `<div class="line intro">${avatar(id, "lg")}<div><h1>${p.name}</h1><small>In person · Active</small></div></div>`;
+        const stat = metrics([
+          [balance(id), "Sessions left"],
+          [p.week + "/8", "Programme"],
+          [records.filter((r) => r.id === id).length + 8, "Attended"],
+        ]);
+        const next =
+          d === -1
+            ? ""
+            : button(
+                "prep:" + d + ":" + id,
+                icon("calendar") +
+                  line(
+                    d === 2
+                      ? "Today at " + timeFor(d, id)
+                      : days[d] + " at " + timeFor(d, id),
+                    p.work,
+                  ) +
+                  arrow,
+                "action soft",
+              );
+        const detail =
+          sect("Programme") +
+          grouped(
+            button(
+              "work:" + id,
+              icon("lift") + line(p.plan, p.work + " · Week " + p.week) + arrow,
+              "row",
+            ),
+          ) +
+          sect("Current goal") +
+          grouped(`<div class="pad">${p.goal}</div>`);
+        const notes =
+          sect("Private note") + grouped(`<div class="pad">${p.note}</div>`);
+        const dates =
+          sect("Appointments") +
+          grouped(
+            schedule
+              .flatMap((list, day) =>
+                list
+                  .filter(([i]) => i === id)
+                  .map(([i, t]) =>
+                    button(
+                      "prep:" + day + ":" + i,
+                      icon("calendar") +
+                        line(
+                          days[day] + " " + (12 + day) + " Oct",
+                          t + " · " + p.work,
+                        ) +
+                        (completed(day, i) ? "Done" : arrow),
+                      "row",
+                    ),
+                  ),
+              )
+              .join(""),
+          );
+        const choices = switcher(
+          ["Overview", "Sessions", "Notes"],
+          profileTab,
+          "ptab",
+        );
+        const content = [detail + notes, dates, notes][profileTab];
+        if (kind === "B") return header + stat + next + choices + content;
+        if (kind === "C")
+          return (
+            header +
+            stat +
+            choices +
+            (profileTab ? content : next + detail + notes)
+          );
+        return header + next + stat + choices + content;
+      }
+      function calendar() {
+        const loadBar = (d) =>
+          kind === "B"
+            ? '<span class="load" aria-hidden="true"><i style="height:' +
+              schedule[d].length * 8 +
+              'px"></i></span>'
+            : "";
+        const week = `<div class="week">${days.map((name, d) => button("day:" + d, loadBar(d) + `<small>${name.slice(0, 2)}</small>${d + 12}`, schedule[d].length ? "" : "free", name, d === day)).join("")}</div>`;
+
+        const minutes = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
+        const list = schedule[day]
+            .map((r, index, items) => {
+              const gap = index
+                ? minutes(r[1]) - minutes(items[index - 1][1]) - 60
+                : 0;
+              return (
+                (kind === "C" && gap > 0
+                  ? '<div class="interval">' +
+                    gap +
+                    " min between sessions</div>"
+                  : "") + appointment(r, day)
+              );
+            })
+            .join(""),
+          count = schedule[day].length;
+        const empty =
+          '<div class="empty"><h3>No appointments</h3>This day is closed to bookings.</div>';
+        return (
+          title("Calendar", "12 – 18 October 2026") +
+          week +
+          sect(days[day], button("day:2", "Today", "link")) +
+          (kind === "B" && count
+            ? metrics([
+                [count, "Sessions"],
+                [count + "h", "Scheduled"],
+                [
+                  schedule[day].filter(([i]) => completed(day, i)).length,
+                  "Done",
+                ],
+              ])
+            : "") +
+          grouped(list || empty) +
+          (count && kind !== "B"
+            ? `<p class="sub space">${count} scheduled · ${count} ${count === 1 ? "hour" : "hours"}</p>`
+            : "")
+        );
+      }
+      const plans = [
+        [
+          ["Back squat", 65, 6],
+          ["Romanian deadlift", 50, 8],
+          ["Reverse lunge", 16, 10],
+        ],
+        [
+          ["Bench press", 55, 8],
+          ["Cable row", 42, 10],
+          ["Lat pulldown", 45, 8],
+        ],
+        [
+          ["Goblet squat", 18, 10],
+          ["Chest press", 20, 8],
+          ["Seated row", 25, 10],
+        ],
+        [
+          ["Deadlift", 95, 5],
+          ["Leg press", 105, 10],
+          ["Calf raise", 50, 12],
+        ],
+        [
+          ["Bench press", 72.5, 5],
+          ["Shoulder press", 20, 8],
+          ["Cable row", 55, 8],
+        ],
+        [
+          ["Goblet squat", 12, 8],
+          ["Chest press", 15, 8],
+          ["Seated row", 20, 8],
+        ],
+      ];
+      function prescription(i) {
+        return grouped(
+          plans[i]
+            .map(
+              ([name, kg, reps]) =>
+                `<div class="row">${line(name, "3 sets · " + reps + " reps · " + kg + " kg")}</div>`,
+            )
+            .join(""),
+        );
+      }
+      function library() {
+        return (
+          title("Library", "Workout preview") +
+          grouped(
+            people
+              .map((p) =>
+                button(
+                  "work:" + p.id,
+                  icon("lift") + line(p.work, p.name + " · " + p.plan) + arrow,
+                  "row",
+                ),
+              )
+              .join(""),
+          )
+        );
+      }
+      function insights() {
+        return (
+          title("Insights", "Wednesday, 14 October") +
+          metrics(summary()) +
+          sect("Attendance") +
+          grouped(
+            schedule[2]
+              .map(([i, t]) =>
+                button(
+                  "prep:2:" + i,
+                  avatar(i) +
+                    line(people[i].name, t) +
+                    (completed(2, i) ? "Attended" : "Booked"),
+                  "row",
+                ),
+              )
+              .join(""),
+          ) +
+          sect("Sessions remaining") +
+          grouped(
+            people
+              .map((p) =>
+                button(
+                  "profile:" + p.id,
+                  avatar(p.id) + line(p.name) + balance(p.id) + arrow,
+                  "row",
+                ),
+              )
+              .join(""),
+          )
+        );
+      }
+      function elapsed() {
+        const t = active
+          ? Math.max(0, Math.floor((Date.now() - active.start) / 1000))
+          : 0;
+        return [Math.floor(t / 60), t % 60]
+          .map((s) => String(s).padStart(2, "0"))
+          .join(":");
+      }
+      setInterval(() => {
+        if (active)
+          document
+            .querySelectorAll("[data-time]")
+            .forEach((el) => (el.textContent = elapsed()));
+      }, 1000);
+      const countDone = () => active.sets.flat().filter((s) => s.done).length;
+      const attribute = (value) =>
+        String(value)
+          .replaceAll("&", "&amp;")
+          .replaceAll('"', "&quot;")
+          .replaceAll("<", "&lt;");
+      function live() {
+        const i = active.id,
+          p = people[i],
+          n = active.index,
+          [name, kg, reps] = plans[i][n];
+        const row = ([label], idx) =>
+          button(
+            "move:" + idx,
+            icon(idx === n ? "down" : "lift", 19) +
+              line(label, idx === n ? "Target · " + kg + " kg × " + reps : "") +
+              `<b>${active.sets[idx].filter((s) => s.done).length}/3</b>`,
+            "row",
+          );
+        const log = active.sets[n]
+          .map(
+            (s, j) => `<div class="set ${s.done ? "done" : ""}">
+ <b>${j + 1}</b><span>${kg - 2.5} × ${reps}</span>
+ <input aria-label="Set ${j + 1} weight in kg" data-field="kg" data-j="${j}" inputmode="decimal" maxlength="6" value="${attribute(s.kg)}" ${s.done ? "disabled" : ""}>
+ <input aria-label="Set ${j + 1} reps" data-field="reps" data-j="${j}" inputmode="numeric" maxlength="5" value="${attribute(s.reps)}" ${s.done ? "disabled" : ""}>
+ ${button("log:" + j, icon("check"), "square", "Complete set " + (j + 1), s.done)}</div>`,
+          )
+          .join("");
+        const entry = grouped(
+          `<div class="set head"><span>#</span><span>Last</span><span>Kg</span><span>Reps</span><span>Done</span></div>` +
+            log,
+        );
+        const titleLine = `<div class="between intro"><div><h2>${p.name}</h2><small>${p.work}</small></div><div class="timer" data-time>${elapsed()}</div></div>`;
+        const stat =
+          kind === "B"
+            ? metrics([
+                [countDone() + "/9", "Sets done"],
+                [
+                  active.sets
+                    .flat()
+                    .reduce((sum, s) => sum + (s.done ? s.kg * s.reps : 0), 0),
+                  "Total kg",
+                ],
+              ])
+            : "";
+        const picker = plans[i].map((e, j) => row(e, j)).join("");
+        const editor =
+          `<div class="section between"><h2>${name}</h2><b>${kg} kg × ${reps}</b></div>` +
+          entry +
+          '<div class="alert" role="alert"></div>' +
+          button(
+            n < 2 ? "move:" + (n + 1) : "finish",
+            n < 2 ? "Next exercise " + arrow : "Review session",
+            "action space",
+          );
+        return (
+          titleLine +
+          stat +
+          (kind === "C"
+            ? grouped(picker) + editor
+            : editor + sect("Exercises") + grouped(picker))
+        );
+      }
+      function openSheet(name, body) {
+        if (mask.hidden) opener = document.activeElement;
+        sheet.innerHTML =
+          `<div class="between"><h2 id="sheet-title">${name}</h2>${button("close", icon("x"), "square", "Close")}</div>` +
+          body;
+        mask.hidden = false;
+        sheet.scrollTop = 0;
+        Array.from(phone.children).forEach((el) => {
+          if (el !== mask) el.inert = true;
+        });
+        sheet.querySelector("button").focus({ preventScroll: true });
+      }
+      function closeSheet() {
+        if (mask.hidden) return;
+        mask.hidden = true;
+        Array.from(phone.children).forEach((el) => (el.inert = false));
+        opener?.focus({ preventScroll: true });
+      }
+      function prep(d, i) {
+        const p = people[i],
+          record = records.find((r) => r.key === key(d, i)),
+          done = completed(d, i);
+        const status = done
+          ? "Attended"
+          : (d === 2 ? "Today" : days[d]) + " · " + timeFor(d, i) + " · 60 min";
+        const summary = record
+          ? `<div class="pad group"><b>${record.count} of 9 sets · ${record.duration}</b>${record.sets
+              .map(
+                (sets, j) =>
+                  `<p class="sub space">${plans[i][j][0]} · ${
+                    sets
+                      .filter((s) => s.done)
+                      .map((s) => s.kg + " kg × " + s.reps)
+                      .join(", ") || "Skipped"
+                  }</p>`,
+              )
+              .join("")}</div>`
+          : prescription(i);
+        const action = done
+          ? ""
+          : active
+            ? button(
+                "resume",
+                active.key === key(d, i)
+                  ? "Resume session"
+                  : "Resume " + people[active.id].name + " first",
+                "action",
+              )
+            : button(
+                "start:" + d + ":" + i,
+                icon("play", 18) + "Start session",
+                "action",
+              );
+        openSheet(
+          done ? "Session summary" : "Session prep",
+          grouped(
+            button(
+              "profile:" + i,
+              avatar(i) + line(p.name, status) + arrow,
+              "row",
+            ),
+          ) +
+            `<div class="pad group"><h3>${p.goal}</h3><div class="note">${p.note}</div><small>Private coach note</small></div><h3 class="space">${p.work} · Week ${p.week}</h3>` +
+            summary +
+            action,
+        );
+      }
+      function start(d, i) {
+        if (active || completed(d, i)) return;
+        active = {
+          id: i,
+          key: key(d, i),
+          day: d,
+          start: Date.now(),
+          index: 0,
+          sets: plans[i].map(([, kg, reps]) =>
+            Array.from({ length: 3 }, () => ({ kg, reps, done: false })),
+          ),
+        };
+        go("Live");
+      }
+      function finish() {
+        const i = active.id;
+        openSheet(
+          "Finish session?",
+          `<div class="pad group"><h2>${people[i].name}</h2><p class="note">${countDone()} of 9 sets logged · ${elapsed()}</p><p class="sub space">Confirm attendance to use one session. The balance will change from ${balance(i)} to ${balance(i) - 1}. This demo only updates the preview.</p></div>` +
+            button("save", "Confirm attendance & finish", "action") +
+            button("close", "Keep coaching", "action soft"),
+        );
+      }
+      function review(i) {
+        openSheet(
+          people[i].name,
+          grouped(
+            `<div class="pad"><h3>${i === 1 ? "Upper body B" : "Weekly check-in"}</h3><p class="note">${i === 1 ? "Cable row changed from 42 kg to 40 kg for the final set." : "“Three sessions this week. The mornings worked much better for me.”"}</p></div>`,
+          ) +
+            button("reviewed:" + i, "Mark reviewed", "action") +
+            button("profile:" + i, "Client profile", "action soft"),
+        );
+      }
+
+      function controls() {
+        const desc = [
+          "Next appointment first",
+          "Training progress first",
+          "Full schedule first",
+        ];
+        const options = directions
+          .map((name, i) =>
+            button(
+              "kind:" + i,
+              `<span>${"ABC"[i]}</span><div><b>${name}</b><small>${desc[i]}</small></div>`,
+              "choice",
+              "",
+              kind === "ABC"[i],
+            ),
+          )
+          .join("");
+        const shortcuts = views
+          .map((v, i) =>
+            button(
+              "jump:" + i,
+              icon(["today", "clients", "note", "calendar", "lift"][i], 18) +
+                (v === "Live"
+                  ? "Live coaching"
+                  : v === "Profile"
+                    ? "Client profile"
+                    : v),
+              "shortcut line",
+              "",
+              view === v,
+            ),
+          )
+          .join("");
+        $("aside").innerHTML =
+          options +
+          `<div class="rail"><div class="switch" id="compact">${directions.map((name, i) => button("kind:" + i, name, "", "", kind === "ABC"[i])).join("")}</div>${button("theme", icon(dark ? "today" : "moon", 18) + '<span class="word">' + (dark ? "Light" : "Dark") + " mode</span>", "square", "Switch to " + (dark ? "light" : "dark") + " mode") + button("reset", icon("reset", 18), "square", "Reset prototype")}</div><div class="wide"><h2>Compare screens</h2>${shortcuts}<p>Try the same session in each design. Change direction at any time to keep your progress.</p><p>Sample data only. Reloading clears all changes.</p></div>`;
+      }
+      function render(keep = false) {
+        const top = keep ? page.scrollTop : 0;
+        controls();
+        phone.dataset.kind = kind;
+        phone.dataset.dark = String(dark);
+        const back = view === "Live" || view === "Profile",
+          showLive = view === "Live";
+        $(".top").innerHTML = back
+          ? button("back", icon("back"), "square", "Back") +
+            '<b class="grow">' +
+            (showLive ? "Live coaching" : "Client profile") +
+            "</b>" +
+            (showLive
+              ? button("finish", "Finish", "link")
+              : button("menu", icon("plus", 24), "square", "Quick actions"))
+          : button(
+              "coach",
+              '<span class="avatar tiny">HC</span>',
+              "square",
+              "Coach account",
+            ) +
+            `<div class="grow brand">${icon("logo", 24)}MuscleMetric <span>Coach</span></div>` +
+            button("find", icon("search"), "square", "Search") +
+            button("menu", icon("plus", 24), "square", "Quick actions");
+        const content = {
+          Today: today,
+          Clients: clients,
+          Calendar: calendar,
+          Profile: profile,
+          Live: live,
+          Library: library,
+          Insights: insights,
+        };
+        page.innerHTML = content[view]();
+        page.scrollTop = top;
+        if (view === "Clients") $(".search input").value = query;
+        const resume = $(".resume");
+        resume.hidden = !active || showLive;
+        if (!resume.hidden) {
+          resume.dataset.act = "resume";
+          resume.innerHTML =
+            icon("play", 16) +
+            '<b class="grow">Resume ' +
+            people[active.id].name +
+            "</b><span data-time>" +
+            elapsed() +
+            "</span>";
+        }
+        $(".tabs").hidden = showLive;
+        $(".tabs").innerHTML = tabs
+          .map((t) =>
+            button(
+              "go:" + t,
+              icon(t.toLowerCase(), 22) + t,
+              "",
+              "",
+              t === (view === "Profile" ? "Clients" : view),
+            ),
+          )
+          .join("");
+      }
+      function go(v) {
+        closeSheet();
+        view = v;
+        render();
+      }
+      function jump(v) {
+        if (v === "Profile") {
+          profileTab = 0;
+          previous = "Clients";
+          id = active?.id ?? 0;
+        }
+        if (v === "Live" && !active) {
+          const next = remaining()[0];
+          if (next) start(2, next[0]);
+          else
+            openSheet(
+              "Today is complete",
+              '<p class="note">Reset the demo to try the session again.</p>' +
+                button("reset", "Reset demo", "action"),
+            );
+          return;
+        }
+        go(v);
+      }
+      function directory(text) {
+        const list = people.filter((p) =>
+          [p.name, p.work, p.plan, p.goal]
+            .join(" ")
+            .toLowerCase()
+            .includes(text.toLowerCase().trim()),
+        );
+        return grouped(
+          list
+            .map((p) =>
+              button(
+                "profile:" + p.id,
+                avatar(p.id) + line(p.name, p.work) + arrow,
+                "row",
+              ),
+            )
+            .join("") || '<p class="pad">No clients found.</p>',
+        );
+      }
+      function quick() {
+        const choices = remaining()
+          .map(([i, t]) =>
+            button(
+              "prep:2:" + i,
+              avatar(i) +
+                line(people[i].name, t + " · " + people[i].work) +
+                arrow,
+              "row",
+            ),
+          )
+          .join("");
+        openSheet(
+          "Quick actions",
+          grouped(
+            button(
+              "find",
+              icon("search") + line("Find a client") + arrow,
+              "row",
+            ) +
+              button(
+                "go:Library",
+                icon("lift") + line("Browse workouts") + arrow,
+                "row",
+              ),
+          ) + (choices ? sect("Today’s sessions") + grouped(choices) : ""),
+        );
+      }
+      document.addEventListener("input", (event) => {
+        const el = event.target;
+        if (el.matches("#page input[type=search]")) {
+          query = el.value;
+          $("#roster").innerHTML = roster();
+        }
+        if (el.matches(".sheet input[type=search]"))
+          $("#results").innerHTML = directory(el.value);
+        if (el.dataset.field) {
+          const field = el.dataset.field;
+          if (field === "kg") el.value = el.value.replace(",", ".");
+          active.sets[active.index][el.dataset.j][field] = el.value;
+        }
+      });
+      function log(j) {
+        const s = active.sets[active.index][j];
+        if (
+          !/^([0-9]+(\.[0-9]+)?|\.[0-9]+)$/.test(s.kg) ||
+          !/^\d+$/.test(s.reps) ||
+          Number(s.reps) < 1
+        ) {
+          $(".alert").textContent =
+            "Use a non-negative weight and a whole number of reps, at least one.";
+          return;
+        }
+        s.done = !s.done;
+        render(true);
+        page
+          .querySelector('[data-act="log:' + j + '"]')
+          .focus({ preventScroll: true });
+      }
+      document.addEventListener("click", (event) => {
+        if (event.target === mask) return closeSheet();
+        const el = event.target.closest("[data-act]");
+        if (!el) return;
+        const [act, val, extra] = el.dataset.act.split(":"),
+          n = Number(val),
+          i = Number(extra);
+        switch (act) {
+          case "kind":
+            kind = "ABC"[n];
+            render(true);
+            break;
+          case "theme":
+            dark = !dark;
+            if (!mask.hidden && el.closest(".sheet")) closeSheet();
+            render(true);
+            break;
+          case "reset":
+            active = null;
+            records = [];
+            reviews = [];
+            id = filter = profileTab = 0;
+            day = 2;
+            query = "";
+            go("Today");
+            break;
+          case "jump":
+            jump(views[n]);
+            break;
+          case "go":
+            if (val === "Calendar" && el.closest("#page")) day = 2;
+            go(val);
+            break;
+          case "day":
+            day = n;
+            render();
+            break;
+          case "filter":
+            filter = n;
+            render();
+            break;
+          case "profile":
+            if (view !== "Profile") previous = view;
+            id = n;
+            profileTab = 0;
+            go("Profile");
+            break;
+          case "ptab":
+            profileTab = n;
+            render();
+            break;
+          case "back":
+            go(view === "Profile" ? previous : "Today");
+            break;
+          case "review":
+            review(n);
+            break;
+          case "reviewed":
+            reviews.push(n);
+            closeSheet();
+            render(true);
+            break;
+          case "work":
+            openSheet(
+              people[n].work,
+              prescription(n) + button("close", "Done", "action"),
+            );
+            break;
+          case "close":
+            closeSheet();
+            break;
+          case "prep":
+            prep(n, i);
+            break;
+          case "start":
+            start(n, i);
+            break;
+          case "resume":
+            go("Live");
+            break;
+          case "move":
+            active.index = n;
+            render();
+            break;
+          case "log":
+            log(n);
+            break;
+          case "finish":
+            finish();
+            break;
+          case "save":
+            if (!active || mask.hidden) return;
+            records.push({
+              ...active,
+              count: countDone(),
+              duration: elapsed(),
+            });
+            active = null;
+            go("Today");
+            break;
+          case "menu":
+            quick();
+            break;
+          case "find":
+            openSheet(
+              "Find a client",
+              '<label class="search line space">' +
+                icon("search", 18) +
+                '<input type="search" aria-label="Search clients" placeholder="Name, goal or workout"></label><div id="results">' +
+                directory("") +
+                "</div>",
+            );
+            $(".sheet input").focus();
+            break;
+          case "coach":
+            openSheet(
+              "MuscleMetric Coach",
+              '<div class="group pad"><h3>Private design preview</h3><p class="note">All clients and sessions here are examples. Nothing is connected to your account.</p></div>' +
+                button(
+                  "theme",
+                  dark ? "Use light mode" : "Use dark mode",
+                  "action",
+                ) +
+                button("reset", "Reset sample day", "action soft"),
+            );
+            break;
+        }
+      });
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") closeSheet();
+      });
+      render();
+    </script>
+  </body>
+</html>
