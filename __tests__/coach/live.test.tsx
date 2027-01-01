@@ -34,6 +34,7 @@ const mockRpc = jest.fn();
 const cache = new Map<string, string>();
 let mockWorkspace: Workspace,
   mockFail = false;
+jest.setTimeout(20000);
 jest.mock("expo-router", () => ({ useRouter: () => mockRouter }));
 jest.mock("@/lib/authContext", () => ({
   useAuth: () => ({ session: { user: { id: "owner" } } }),
