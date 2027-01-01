@@ -21,6 +21,7 @@ import {
   Settings,
 } from "lucide-react-native";
 
+import { CoachSwitch } from "@/features/coach/ModeSwitch";
 import { useAppTheme } from "../../lib/useAppTheme";
 import { useAuth } from "../../lib/authContext";
 import { supabase } from "../../lib/supabase";
@@ -80,7 +81,7 @@ function CustomHeader({
           },
         ]}
       >
-        <Text numberOfLines={1} style={styles.headerTitle}>
+        <Text accessibilityRole="header" style={styles.headerTitle}>
           {title}
         </Text>
 
@@ -297,6 +298,7 @@ export default function TabsLayout() {
         name="index"
         options={{
           headerTitle: "MuscleMetric",
+          headerRight: () => <CoachSwitch />,
           tabBarLabel: "Home",
           tabBarIcon: ({ color, size }) => (
             <House color={color} size={isWide ? 24 : size} />
@@ -438,20 +440,25 @@ const makeStyles = (colors: any, typography: any, layout: any) =>
       borderBottomColor: colors.border,
     },
     headerRow: {
-      height: 56,
+      minHeight: 56,
+      flexWrap: "wrap",
+      columnGap: layout.space.sm,
       paddingHorizontal: layout.space.lg,
       justifyContent: "center",
       flexDirection: "row",
       alignItems: "center",
     },
     headerTitle: {
-      flex: 1,
+      flexGrow: 1,
+      maxWidth: "100%",
       fontSize: typography.size.h2,
       lineHeight: typography.lineHeight.h2,
       fontFamily: typography.fontFamily.semibold,
       color: colors.text,
     },
     headerRight: {
+      marginLeft: "auto",
+      maxWidth: "100%",
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "flex-end",

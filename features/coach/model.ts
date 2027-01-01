@@ -1,3 +1,4 @@
+import { cardioExercise, cardioText } from "./cardio";
 export const uid = () =>
   Date.now().toString(36) + Math.random().toString(36).slice(2);
 export function shift(time: number, days: number) {
@@ -41,7 +42,17 @@ export type Goal = {
   status: string;
   history: string[];
 };
+export type CardioEntry = {
+  distance: string;
+  minutes: string;
+  seconds: string;
+};
 export type Exercise = {
+  logging?: "cardio" | "strength";
+  cardioTarget?: CardioEntry;
+  catalogueId?: string;
+  equipment?: string;
+  muscles?: string[];
   name: string;
   sets: string;
   reps: string;
@@ -63,7 +74,22 @@ export type Plan = {
   finish: string;
   exercises: Exercise[];
 };
+export type LiveSet = {
+  cardio?: CardioEntry;
+  weight: string;
+  reps: string;
+  done: boolean;
+};
+export type LiveExercise = { target: Exercise; sets: LiveSet[]; note: string };
+export type LiveRecord = {
+  id: string;
+  slotId?: string;
+  started: number;
+  seconds: number;
+  exercises: LiveExercise[];
+};
 export type Session = {
+  live?: LiveRecord;
   id: string;
   plan: Plan;
   when: number;
@@ -85,7 +111,16 @@ export type Check = {
   answers?: string[];
   reply?: string;
 };
+export type SessionEntry = {
+  id: string;
+  at: number;
+  delta: number;
+  reason: string;
+  ref?: string;
+};
 export type Client = {
+  sessionLedger?: SessionEntry[];
+  pinned?: boolean;
   id: string;
   name: string;
   mode: string;
@@ -101,6 +136,10 @@ export type Client = {
   answers?: string[];
 };
 export type Slot = {
+  audit?: string[];
+  noShowAt?: number;
+  attendedAt?: number;
+  sessionId?: string;
   id: string;
   series: string;
   when: number;
@@ -118,6 +157,8 @@ export type ProgrammeTemplate = {
   weeks: number;
 };
 export type Workspace = {
+  coachExercises?: Exercise[];
+  coachFavourites?: string[];
   programmes?: ProgrammeTemplate[];
   version: 2;
   clients: Client[];
@@ -139,7 +180,17 @@ export const blankExercise = (): Exercise => ({
   progression: "",
 });
 export const prescription = (e: Exercise) =>
-  [e.sets + " × " + e.reps, e.weight, e.effort].filter(Boolean).join("  ·  ");
+  cardioExercise(e)
+    ? [
+        e.sets === "1" ? "Cardio" : e.sets + " intervals",
+        e.cardioTarget && cardioText(e.cardioTarget),
+        e.effort,
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : [e.sets + " × " + e.reps, e.weight, e.effort]
+        .filter(Boolean)
+        .join("  ·  ");
 export function occurrences(start: number, frequency: string, count: number) {
   if (frequency === "Once") return [start];
   return Array.from({ length: count }, (_, i) => {
@@ -152,6 +203,32 @@ export function occurrences(start: number, frequency: string, count: number) {
     return d.getTime();
   });
 }
+// Preview and final validation share the same interval boundaries.
+// Earlier accepted dates in this series also block overlapping repeats.
+export function previewSchedule(
+  existing: Slot[],
+  dates: number[],
+  minutes: number,
+) {
+  const occupied = existing
+    .filter((s) => !s.cancelled)
+    .map((s) => ({ start: s.when, end: s.when + s.minutes * 60000 }))
+    .sort((a, b) => a.start - b.start);
+  const span = minutes * 60000;
+  return dates.map((when) => {
+    let available = when;
+    let index = 0;
+    for (const t of occupied) {
+      if (t.start >= available + span) break;
+      available = Math.max(available, t.end);
+      index++;
+    }
+    if (available === when)
+      occupied.splice(index, 0, { start: when, end: when + span });
+    return { when, available };
+  });
+}
+
 export function schedule(
   w: Workspace,
   slot: Slot,
@@ -181,15 +258,12 @@ export function schedule(
     throw Error("Choose a valid booking type.");
   }
   const added: Slot[] = [];
-  for (const when of dates) {
-    if (
-      [...existing, ...added].some(
-        (s) =>
-          !s.cancelled &&
-          s.when < when + slot.minutes * 60000 &&
-          when < s.when + s.minutes * 60000,
-      )
-    )
+  for (const { when, available } of previewSchedule(
+    existing,
+    dates,
+    slot.minutes,
+  )) {
+    if (available !== when)
       throw Error(
         "The calendar is already booked on " +
           date(when, true) +
@@ -282,7 +356,7 @@ export function removeClient(
         : c,
     ),
     slots: w.slots.map((s) =>
-      s.client === client.id && s.when >= now && !s.cancelled
+      s.client === client.id && s.when >= now && !s.cancelled && !s.attendedAt
         ? { ...s, cancelled: true }
         : s,
     ),

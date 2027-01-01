@@ -1,3 +1,4 @@
+import { cardioExercise, validCardio } from "./cardio";
 import React, { useState } from "react";
 import { Alert, View, StyleSheet } from "react-native";
 import {
@@ -14,6 +15,8 @@ import {
   uid,
 } from "./model";
 import { useClient, useCoach } from "./store";
+import { CoachExercisePicker } from "./CoachExercisePicker";
+import { setText, totals } from "./liveModel";
 import { Programmes } from "./Programmes";
 import { LinkPersonal } from "./History";
 import {
@@ -21,7 +24,6 @@ import {
   Card,
   Field,
   Heading,
-  PageTitle,
   Input,
   Line,
   Row,
@@ -86,12 +88,16 @@ function useNew() {
                 notes: "",
                 finish: "",
                 exercises:
-                  source?.exercises.map(({ name, sets, reps }) => ({
-                    ...blankExercise(),
-                    name,
-                    sets,
-                    reps,
-                  })) ?? [],
+                  source?.exercises.map(
+                    ({ name, sets, reps, logging, cardioTarget }) => ({
+                      ...blankExercise(),
+                      name,
+                      sets,
+                      logging,
+                      cardioTarget,
+                      reps,
+                    }),
+                  ) ?? [],
               };
         await save({ ...w, plans: [copy, ...w.plans] });
         open({ screen: "Programme", id: copy.id });
@@ -154,8 +160,6 @@ export function Library() {
   );
   return (
     <>
-      <PageTitle title="Library" />
-
       <Tabs
         items={["Workouts", "Programmes", "Forms"]}
         value={tab}
@@ -290,13 +294,33 @@ const basics = {
 const keys = <T extends object>(obj: T) => Object.keys(obj) as (keyof T)[];
 function exerciseFields(e: Exercise, prefix = ""): Field[] {
   const advanced = prefix + "advanced";
+  const cardio = (v: Values) => v[prefix + "logging"] === "Cardio";
   return [
+    {
+      key: prefix + "logging",
+      label: "Logging",
+      choices: ["Strength", "Cardio"],
+      value: cardioExercise(e) ? "Cardio" : "Strength",
+    },
     ...keys(basics).map((k) => ({
       key: prefix + k,
       label: basics[k],
+      show: (v: Values) => !cardio(v) || !["reps", "weight"].includes(k),
       value: e[k],
       optional: k === "weight" || k === "effort",
       kind: k === "sets" ? ("number" as const) : undefined,
+    })),
+    ...(["distance", "minutes", "seconds"] as const).map((k) => ({
+      key: prefix + "cardio-" + k,
+      label: {
+        distance: "Distance per set (km)",
+        minutes: "Minutes per set",
+        seconds: "Seconds per set",
+      }[k],
+      optional: true,
+      kind: "number" as const,
+      value: e.cardioTarget?.[k],
+      show: cardio,
     })),
     {
       key: advanced,
@@ -315,11 +339,32 @@ function exerciseFields(e: Exercise, prefix = ""): Field[] {
     })),
   ];
 }
-function exercise(v: Values, prefix = "") {
+function exercise(v: Values, prefix = "", original?: Exercise) {
   const e = blankExercise();
-  for (const k of keys(e)) e[k] = v[prefix + k];
+  for (const k of [...keys(basics), ...keys(extra)]) e[k] = v[prefix + k];
   count(e.sets, 100, "Sets");
-  return e;
+  const result = original?.name === e.name ? { ...original, ...e } : e;
+  result.logging = v[prefix + "logging"] === "Cardio" ? "cardio" : "strength";
+  delete result.cardioTarget;
+  if (result.logging === "cardio") {
+    result.weight = "";
+    result.reps = "";
+    const target = {
+      distance: (v[prefix + "cardio-distance"] || "").replace(",", "."),
+      minutes: v[prefix + "cardio-minutes"] || "",
+      seconds: v[prefix + "cardio-seconds"] || "",
+    };
+    if (target.distance || target.minutes || target.seconds) {
+      if (!validCardio(target))
+        throw Error(
+          "Check the target distance and duration for " +
+            e.name +
+            ". Use 0–59 for seconds.",
+        );
+      result.cardioTarget = target;
+    }
+  }
+  return result;
 }
 function Prescription({ item: e }: { item: Exercise }) {
   return (
@@ -471,7 +516,9 @@ export function useAssign() {
           notes: [base.notes, v.notes].filter(Boolean).join("\n"),
           exercises:
             v.mode === "Customise"
-              ? base.exercises.map((_, j) => exercise(v, index + "-" + j + "-"))
+              ? base.exercises.map((item, j) =>
+                  exercise(v, index + "-" + j + "-", item),
+                )
               : base.exercises,
         };
         const sessions = Array.from({ length: weeks }, (_, i) => ({
@@ -509,6 +556,7 @@ export function Programme() {
     create = useNew(),
     assign = useAssign();
   const plan = w.plans.find((p) => p.id === page.id)!;
+  const [picking, setPicking] = useState(false);
   const [organise, setOrganise] = useState(false),
     [choose, setChoose] = useState(false),
     [search, setSearch] = useState("");
@@ -540,7 +588,7 @@ export function Programme() {
       fields: exerciseFields(existing ?? blankExercise()),
       save: (v) => {
         const exercises = [...plan.exercises];
-        exercises[index] = exercise(v);
+        exercises[index] = exercise(v, "", existing);
         return replace(exercises);
       },
     });
@@ -627,8 +675,18 @@ export function Programme() {
         title="Add exercise"
         secondary={!!plan.exercises.length}
         icon="add"
-        onPress={() => editExercise(plan.exercises.length)}
+        onPress={() => setPicking(true)}
       />
+      {picking && (
+        <CoachExercisePicker
+          existing={plan.exercises}
+          onClose={() => setPicking(false)}
+          onAdd={async (items) => {
+            await replace([...plan.exercises, ...items]);
+            setPicking(false);
+          }}
+        />
+      )}
     </>
   );
 }
@@ -643,7 +701,7 @@ const feedback = [
   "Skipped",
 ];
 export function Workout() {
-  const { page, update, edit, run, busy } = useCoach(),
+  const { page, update, edit, run, busy, open } = useCoach(),
     client = useClient(),
     p = usePalette(),
     create = useNew(),
@@ -763,7 +821,9 @@ export function Workout() {
           warmup,
           notes,
           finish,
-          exercises: plan.exercises.map((_, i) => exercise(v, i + "-")),
+          exercises: plan.exercises.map((item, i) =>
+            exercise(v, i + "-", item),
+          ),
         };
         const bulk = v.scope === shared;
         const when = bulk ? session.when : +v.when;
@@ -814,13 +874,21 @@ export function Workout() {
             {date(completed, true)}
           </T>
           <T>
-            {changes
-              ? changes +
-                (changes === 1 ? " exercise" : " exercises") +
-                " with changes or feedback"
-              : session.historyId
-                ? "Linked results · compare the recorded sets below"
-                : "All exercises as planned"}
+            {session.live
+              ? "Attended · " +
+                Math.floor(session.live.seconds / 60) +
+                " min " +
+                (session.live.seconds % 60) +
+                " sec · " +
+                totals(session.live.exercises).done +
+                " sets"
+              : changes
+                ? changes +
+                  (changes === 1 ? " exercise" : " exercises") +
+                  " with changes or feedback"
+                : session.historyId
+                  ? "Linked results · compare the recorded sets below"
+                  : "All exercises as planned"}
           </T>
           {results?.some((r) => r.feedback === "Discomfort") && (
             <T color={p.warn} strong>
@@ -835,6 +903,18 @@ export function Workout() {
           <>
             {client.id === "self" && <LinkPersonal session={session} />}
             <Button
+              title="Start session"
+              icon="play"
+              onPress={() =>
+                open({
+                  screen: "Live",
+                  client: client.id,
+                  assignment: session.id,
+                })
+              }
+            />
+            <Button
+              secondary
               title="Log as client"
               icon="barbell-outline"
               onPress={record}
@@ -847,7 +927,7 @@ export function Workout() {
       <Heading
         title={completed ? "Session review" : "Exercises"}
         action={
-          changes && changes < plan.exercises.length
+          !session.live && changes && changes < plan.exercises.length
             ? changesOnly
               ? "Show all"
               : "Changes only"
@@ -856,50 +936,69 @@ export function Workout() {
         onPress={() => setChangesOnly((v) => !v)}
       />
       <Card>
-        {plan.exercises.map((e, i) => {
-          if (changesOnly && !changed(i)) return null;
-          const result = results?.[i];
-          return (
-            <View
-              key={i}
-              style={{
-                gap: 6,
-                paddingTop: i && !changesOnly ? 14 : 0,
-                borderColor: p.line,
-                borderTopWidth:
-                  i && !changesOnly ? StyleSheet.hairlineWidth : 0,
-              }}
-            >
-              <T strong size={18}>
-                {i + 1} · {e.name}
-              </T>
-              {completed ? (
-                <>
-                  <T size={15} muted>
-                    Target · {prescription(e)}
+        {session.live
+          ? session.live.exercises.map(({ target, sets, note }, i) => (
+              <View key={i} style={{ gap: 5 }}>
+                <T strong size={18}>
+                  {i + 1} · {target.name}
+                </T>
+                {i >= plan.exercises.length ? (
+                  <T color={p.green} size={14}>
+                    Added during session
                   </T>
-                  {result ? (
+                ) : (
+                  <T muted size={14}>
+                    Target · {prescription(target)}
+                  </T>
+                )}
+                <T>{sets.map(setText).join(" · ") || "Skipped"}</T>
+                {!!note && <T muted>{note}</T>}
+              </View>
+            ))
+          : plan.exercises.map((e, i) => {
+              if (changesOnly && !changed(i)) return null;
+              const result = results?.[i];
+              return (
+                <View
+                  key={i}
+                  style={{
+                    gap: 6,
+                    paddingTop: i && !changesOnly ? 14 : 0,
+                    borderColor: p.line,
+                    borderTopWidth:
+                      i && !changesOnly ? StyleSheet.hairlineWidth : 0,
+                  }}
+                >
+                  <T strong size={18}>
+                    {i + 1} · {e.name}
+                  </T>
+                  {completed ? (
                     <>
-                      <T strong>{result.actual}</T>
-                      <T size={15} color={changed(i) ? p.warn : p.sub}>
-                        {result.feedback}
-                        {!session.historyId &&
-                        result.actual !== prescription(e) &&
-                        result.feedback !== "Skipped"
-                          ? " · Changed"
-                          : ""}
+                      <T size={15} muted>
+                        Target · {prescription(e)}
                       </T>
+                      {result ? (
+                        <>
+                          <T strong>{result.actual}</T>
+                          <T size={15} color={changed(i) ? p.warn : p.sub}>
+                            {result.feedback}
+                            {!session.historyId &&
+                            result.actual !== prescription(e) &&
+                            result.feedback !== "Skipped"
+                              ? " · Changed"
+                              : ""}
+                          </T>
+                        </>
+                      ) : (
+                        <T color={p.warn}>No result recorded</T>
+                      )}
                     </>
                   ) : (
-                    <T color={p.warn}>No result recorded</T>
+                    <Prescription item={e} />
                   )}
-                </>
-              ) : (
-                <Prescription item={e} />
-              )}
-            </View>
-          );
-        })}
+                </View>
+              );
+            })}
       </Card>
       {!!completed && !reviewed && (
         <Button

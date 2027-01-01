@@ -2,7 +2,7 @@
 
 <!-- impeccable:product-schema 1 -->
 
-This is the agreed target from the nine product rounds, decisions 1–211. It supersedes the [original interviews](README.md). The [earlier walkthrough](DEMO.md) describes a narrower working build. Use the acceptance journeys below to establish what is ready.
+This is the agreed target from the nine product rounds, decisions 1–211. It supersedes the [original interviews](README.md). The [walkthrough](DEMO.md) covers the current private build. Use the acceptance journeys below to establish what is ready.
 
 ## Platform
 
@@ -16,7 +16,7 @@ One Expo / React Native app contains two workspaces. Preserve Personal's trainin
 
 ## Access and data boundaries
 
-- Only the provisioned MuscleMetric account can access Coach. In this private build alone, its own account starts as the first connected client. Allow full intake, training, removal and reconnection. Removing the client leaves both the Personal account and Coach access intact.
+- Only the provisioned MuscleMetric account can access Coach. Its own profile starts as an active client record. Connecting to Personal requires a separate invitation and acceptance, including for the trainer's own record. Allow full intake, training, removal and reconnection. Removing the client leaves both the Personal account and Coach access intact.
 - Require an explicit mode switch. Remember the last mode per account. A swipe, back action or tab change must never switch modes. Preserve an active Personal workout when coaching others. Offer to resume it if the trainer tries to start another workout for themselves.
 - Keep the live workspace free of fictional clients, bookings, activity and results. Use purposeful empty states and editable blank templates. Keep illustrative content entirely within isolated prototypes and test fixtures. Previews never change real history.
 - One active coach per connected client initially. Design for multiple independent relationships later. Support unconnected records on the gym floor. For eventual account linking, issue a temporary QR code or invitation link from the existing profile. The client checks the coach's identity and chooses permissions before accepting. Preserve the original profile and its history. Keep external invitations, account access and public registration closed pending explicit approval.
@@ -35,7 +35,7 @@ Offer short, skippable setup for coaching identity and type, availability, sessi
 | Library | Organise exercises, workouts, programmes and forms with search, favourites, folders and tags. |
 | Insights | Review coaching activity, people, attendance and training across the roster or per client. |
 
-Keep each tab's navigation stack. Retapping the active tab returns to its root. Provide the account control at top left, a contextual + menu at top right and global search across clients, exercises, workouts, programmes, forms and appointments. Include recent searches and clients. Long-press shortcuts have visible equivalents. Use sheets for short tasks and full screens for longer work.
+Keep each tab's navigation stack. Retapping the active tab returns to its root. Show **Coach mode** at the top right of Personal Home for the provisioned coach. Show each Coach page title at the top left and **Personal mode** at the top right of Today only. Keep contextual add actions on Clients and Calendar. Provide global search across clients, exercises, workouts, programmes, forms and appointments. Include recent searches and clients. Long-press shortcuts have visible equivalents. Use sheets for short tasks and full screens for longer work.
 
 Today combines automated actions with optional client-linked tasks, due dates and reminders. Avoid priority tiers. Summarise completed workouts and meaningful changes, support bulk review and open the detail directly. Personalise reminders for dates, appointments and activity.
 
@@ -75,6 +75,10 @@ Today combines automated actions with optional client-linked tasks, due dates an
 - Return independently logged assignment results to Coach on save. For coach-recorded sessions, follow the client's automatic or per-workout approval choice before posting to Personal. Require explicit confirmation when logging for yourself. Later corrections to Personal results require client approval and update the existing record and statistics.
 - Move the private workspace to relational Supabase storage through a tested migration preserving existing records. Enforce ownership, relationship permissions and private access in the database. Respect the [workout contract](../behaviour-contracts/workouts.md). Preserve originating account and stable save identity across retries.
 - Recover drafts for client setup, forms, programmes, workouts, notes, live sessions, assessments and reviews. Offer resume or discard to the originating user. Preserve progress through signal loss, show pending writes and retry on reconnection without duplicate history, attendance or deductions. Synchronise across devices, protect newer changes from stale edits and restrict live control to one device.
+
+## Agreed screen directions
+
+Use **Performance** for Today and live coaching, **Native** for Clients and Calendar, and **Professional** for the client profile. Keep both appearances in the Coach palette. During live coaching, keep **Add set** and **Add exercise** within reach. Adding work preserves checked sets and keeps the original prescription and Library template intact.
 
 ## Design and delivery sequence
 

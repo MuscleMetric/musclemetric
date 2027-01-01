@@ -14,10 +14,11 @@ import {
   useWindowDimensions,
   StyleSheet,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { useAppTheme } from "@/lib/useAppTheme";
+import { layout, typography } from "@/ui/tokens/theme";
 import { useReducedMotion } from "./feedback";
 import type { templateDraft } from "./templateDraft";
 import { date } from "./model";
@@ -48,6 +49,16 @@ export function usePalette() {
         button: "#FFFFFF",
       };
 }
+// Full-screen native modals have their own window and safe-area insets.
+export function ModalArea({ children }: { children: ReactNode }) {
+  const p = usePalette();
+  return (
+    <SafeAreaProvider style={{ backgroundColor: p.bg }}>
+      <SafeAreaView style={{ flex: 1 }}>{children}</SafeAreaView>
+    </SafeAreaProvider>
+  );
+}
+
 export type Icon = React.ComponentProps<typeof Ionicons>["name"];
 export function T({
   children,
@@ -101,27 +112,78 @@ export function Line({
 }
 export function PageTitle({
   title,
+  onBack,
   children,
 }: {
   title: string;
+  onBack?: () => void;
   children?: ReactNode;
 }) {
+  const p = usePalette();
   return (
     <View
       style={{
+        minHeight: 56,
+        paddingHorizontal: layout.space.lg,
         flexDirection: "row",
         alignItems: "center",
         flexWrap: "wrap",
         columnGap: 10,
-        rowGap: 3,
+        borderBottomWidth: StyleSheet.hairlineWidth,
+        borderColor: p.line,
       }}
     >
-      <View style={{ flexGrow: 1, flexShrink: 1 }}>
-        <T size={32} strong>
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          flexGrow: 1,
+          maxWidth: "100%",
+        }}
+      >
+        {onBack && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Back"
+            onPress={onBack}
+            style={({ pressed }) => ({
+              height: 44,
+              width: 44,
+              marginLeft: -12,
+              alignItems: "center",
+              justifyContent: "center",
+              opacity: pressed ? 0.5 : 1,
+            })}
+          >
+            <Ionicons color={p.ink} name="chevron-back" size={24} />
+          </Pressable>
+        )}
+        <Text
+          accessibilityRole="header"
+          style={{
+            color: p.ink,
+            fontSize: typography.size.h2,
+            lineHeight: typography.lineHeight.h2,
+            fontFamily: typography.fontFamily.semibold,
+            flexShrink: 1,
+          }}
+        >
           {title}
-        </T>
+        </Text>
       </View>
-      {children}
+      <View
+        style={{
+          marginLeft: "auto",
+          flexDirection: "row",
+          alignItems: "center",
+          flexWrap: "wrap",
+          justifyContent: "flex-end",
+          gap: 8,
+          maxWidth: "100%",
+        }}
+      >
+        {children}
+      </View>
     </View>
   );
 }
@@ -243,6 +305,55 @@ export function Button({
     </Pressable>
   );
 }
+const tones = [
+  { bg: "#D6EEE5", ink: "#145E44" },
+  { bg: "#DCE8FF", ink: "#254D90" },
+  { bg: "#FFE0D2", ink: "#8F4223" },
+  { bg: "#E8DFFF", ink: "#633795" },
+  { bg: "#FFE6B3", ink: "#704800" },
+  { bg: "#FCDDE5", ink: "#89314E" },
+];
+
+export function clientTint(name: string) {
+  const hash = Array.from(name.trim().toLowerCase()).reduce(
+    (n, c) => (n * 31 + c.charCodeAt(0)) >>> 0,
+    0,
+  );
+  return tones[hash % tones.length];
+}
+
+export function Initials({ name, size = 40 }: { name: string; size?: number }) {
+  const { bg, ink } = clientTint(name);
+  const words = name.trim().split(/\s+/);
+  const letters = (
+    words.length > 1 ? [words[0], words[words.length - 1]] : words
+  )
+    .map((w) => Array.from(w)[0])
+    .join("")
+    .toUpperCase();
+  return (
+    <View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={{
+        width: size,
+        height: size,
+        borderRadius: size / 2,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: bg,
+      }}
+    >
+      <Text
+        maxFontSizeMultiplier={1.25}
+        style={{ fontSize: size * 0.36, fontWeight: "600", color: ink }}
+      >
+        {letters}
+      </Text>
+    </View>
+  );
+}
+
 export function Row({
   title,
   sub,
@@ -275,29 +386,19 @@ export function Row({
       })}
     >
       <Line>
-        {!large && (avatar || icon) && (
+        {!large && avatar && <Initials name={title} />}
+        {!large && !avatar && icon && (
           <View
             style={{
               width: 42,
               height: 42,
-              borderRadius: avatar ? 22 : 13,
+              borderRadius: 13,
               alignItems: "center",
               justifyContent: "center",
               backgroundColor: p.soft,
             }}
           >
-            {avatar ? (
-              <T strong size={14} color={p.green}>
-                {title
-                  .split(" ")
-                  .map((x) => x[0])
-                  .join("")
-                  .slice(0, 2)
-                  .toUpperCase()}
-              </T>
-            ) : (
-              <Ionicons name={icon} color={p.green} size={21} />
-            )}
+            <Ionicons name={icon} color={p.green} size={21} />
           </View>
         )}
         <Fill>
@@ -425,6 +526,7 @@ export type Field = {
   kind?: "date" | "time" | "multi" | "number";
   optional?: boolean;
   show?: (v: Values) => boolean;
+  resetOn?: string[];
 };
 export type Values = Record<string, string>;
 export type Dialog = {
@@ -432,7 +534,8 @@ export type Dialog = {
   draft?: ReturnType<typeof templateDraft>;
   title: string;
   fields: Field[];
-  submit?: string;
+  submit?: string | ((v: Values) => string);
+  preview?: (v: Values) => ReactNode;
   save: (v: Values) => Promise<void>;
   hint?: string;
 };
@@ -617,7 +720,7 @@ export function Form({
       animationType={reduced ? "none" : "slide"}
       onRequestClose={cancel}
     >
-      <SafeAreaView style={{ flex: 1, backgroundColor: p.bg }}>
+      <ModalArea>
         <KeyboardAvoidingView
           behavior={Platform.OS === "ios" ? "padding" : undefined}
           style={{ flex: 1 }}
@@ -655,7 +758,12 @@ export function Form({
               const change = (s: string) => {
                 dirty.current = true;
                 fail("");
-                set((prev) => ({ ...prev, [f.key]: s }));
+                set((prev) => {
+                  const next = { ...prev, [f.key]: s };
+                  for (const other of d.fields)
+                    if (other.resetOn?.includes(f.key)) next[other.key] = "";
+                  return next;
+                });
                 void d.draft
                   ?.write({ ...v, [f.key]: s })
                   .catch(() =>
@@ -700,17 +808,25 @@ export function Form({
                 </View>
               );
             })}
+            {d.preview?.(v)}
           </ScrollView>
           <View style={{ padding: 16, gap: 10 }}>
             {!!error && <T color={p.warn}>{error}</T>}
             {busy ? (
               <ActivityIndicator color={p.green} />
             ) : (
-              <Button title={d.submit ?? "Save changes"} onPress={submit} />
+              <Button
+                title={
+                  typeof d.submit === "function"
+                    ? d.submit(v)
+                    : (d.submit ?? "Save changes")
+                }
+                onPress={submit}
+              />
             )}
           </View>
         </KeyboardAvoidingView>
-      </SafeAreaView>
+      </ModalArea>
     </Modal>
   );
 }

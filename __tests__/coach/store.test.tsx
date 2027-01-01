@@ -1,7 +1,8 @@
 import React from "react";
 import { act, fireEvent, render } from "@testing-library/react-native";
 import { createWorkspace } from "@/features/coach/workspace";
-import { CoachSwitch, loadWorkspace, persist } from "@/features/coach/store";
+import { CoachSwitch } from "@/features/coach/ModeSwitch";
+import { loadWorkspace, persist } from "@/features/coach/store";
 
 const mockQuery = {
   select: jest.fn(),
@@ -22,9 +23,7 @@ jest.mock("@/lib/authContext", () => ({
 jest.mock("expo-router", () => ({
   useRouter: () => ({ push: mockPush }),
 }));
-jest.mock("@/features/coach/ui", () => ({
-  Button: jest.requireActual("react-native").Button,
-}));
+jest.mock("@expo/vector-icons/Ionicons", () => () => null);
 
 beforeEach(() => {
   mockOwner = "owner";
@@ -34,7 +33,7 @@ beforeEach(() => {
   mockQuery.update.mockReturnThis();
 });
 
-describe("Coach profile entry", () => {
+describe("Coach Home header entry", () => {
   it("hides the switch while signed out without querying the workspace", () => {
     mockOwner = undefined;
     const screen = render(<CoachSwitch />);
@@ -47,7 +46,7 @@ describe("Coach profile entry", () => {
       .mockResolvedValueOnce({ data: { owner_id: "owner" } })
       .mockResolvedValueOnce({ data: null });
     const screen = render(<CoachSwitch />);
-    fireEvent.press(await screen.findByText(/switch to coach/i));
+    fireEvent.press(await screen.findByRole("button", { name: "Coach mode" }));
     expect(mockPush).toHaveBeenCalledWith("/coach");
     expect(mockQuery.eq).toHaveBeenCalledWith("owner_id", "owner");
     mockOwner = "other";
@@ -93,10 +92,18 @@ describe("Coach workspace reads and saves", () => {
   it("seeds only an explicitly provisioned empty workspace, then reopens saved changes", async () => {
     mockQuery.maybeSingle
       .mockResolvedValueOnce({ data: { revision: 0, workspace: {} } })
+      .mockResolvedValueOnce({
+        data: { name: " Coach name ", username: "owner" },
+      })
       .mockResolvedValueOnce({ data: { revision: 1 } });
     const snapshot = await loadWorkspace("owner");
     expect(snapshot?.revision).toBe(1);
     expect(snapshot?.workspace.clients.length).toBe(1);
+    expect(snapshot?.workspace.clients[0]).toMatchObject({
+      id: "self",
+      name: "Coach name",
+    });
+    expect(mockQuery.eq).toHaveBeenCalledWith("id", "owner");
     expect(mockQuery.update).toHaveBeenCalledWith({
       revision: 1,
       workspace: snapshot?.workspace,
@@ -104,12 +111,31 @@ describe("Coach workspace reads and saves", () => {
     expect(mockQuery.eq).toHaveBeenCalledWith("revision", 0);
     expect(mockFrom.mock.calls).toEqual([
       ["coach_workspaces"],
+      ["profiles"],
       ["coach_workspaces"],
     ]);
 
     mockQuery.maybeSingle.mockResolvedValueOnce({ data: snapshot });
     await expect(loadWorkspace("owner")).resolves.toEqual(snapshot);
     expect(mockQuery.update).toHaveBeenCalledTimes(1);
+    expect(mockFrom).toHaveBeenCalledTimes(4);
+  });
+
+  it("uses the provisioned account's username if its name is blank", async () => {
+    mockQuery.maybeSingle
+      .mockResolvedValueOnce({ data: { revision: 0, workspace: {} } })
+      .mockResolvedValueOnce({ data: { name: " ", username: "owner" } })
+      .mockResolvedValueOnce({ data: { revision: 1 } });
+    const snapshot = await loadWorkspace("owner");
+    expect(snapshot?.workspace.clients[0].name).toBe("owner");
+  });
+
+  it("leaves the empty workspace untouched if the owner's profile cannot load", async () => {
+    mockQuery.maybeSingle
+      .mockResolvedValueOnce({ data: { revision: 0, workspace: {} } })
+      .mockResolvedValueOnce({ data: null, error: { message: "offline" } });
+    await expect(loadWorkspace("owner")).rejects.toThrow(/profile/i);
+    expect(mockQuery.update).not.toHaveBeenCalled();
   });
 
   it("never overwrites an unreadable or future workspace", async () => {
@@ -124,7 +150,7 @@ describe("Coach workspace reads and saves", () => {
   });
 
   it("requires the owner and expected revision, failing closed on a conflict or loss of access", async () => {
-    const w = createWorkspace();
+    const w = createWorkspace("MuscleMetric");
     mockQuery.maybeSingle.mockResolvedValueOnce({ data: null });
     await expect(persist("owner", 7, w)).rejects.toThrow(/changed|expired/i);
     expect(mockFrom).toHaveBeenCalledWith("coach_workspaces");
@@ -142,9 +168,9 @@ describe("Coach workspace reads and saves", () => {
       error: { message: "offline" },
       data: null,
     });
-    await expect(persist("owner", 10, createWorkspace())).rejects.toThrow(
-      /save failed/i,
-    );
+    await expect(
+      persist("owner", 10, createWorkspace("MuscleMetric")),
+    ).rejects.toThrow(/save failed/i);
     expect(mockQuery.update).toHaveBeenCalledTimes(1);
   });
 });
@@ -156,7 +182,7 @@ test("confirms a lost save response only against this owner, write ID and revisi
       error: { message: "transport error" },
     })
     .mockResolvedValueOnce({ data: { revision: 12 } });
-  const updated = await persist("owner", 11, createWorkspace());
+  const updated = await persist("owner", 11, createWorkspace("MuscleMetric"));
   expect(updated.revision).toBe(12);
   const id = mockQuery.update.mock.calls[0][0].workspace.writeId;
   expect(mockQuery.eq.mock.calls.slice(-3)).toEqual([

@@ -1,6 +1,6 @@
 # MuscleMetric Coach
 
-**[Private beta product specification](PRODUCT.md)** is the source of truth for current work. The [private walkthrough](DEMO.md) describes the earlier build.
+**[Private beta product specification](PRODUCT.md)** is the source of truth for current work. The [private walkthrough](DEMO.md) covers the current implementation and what to check on the phone.
 
 Read the [implementation audit](AUDIT.md) for the remaining permission, persistence and delivery work. The existing intake preview must stay under the coach's control until restricted handover is implemented.
 

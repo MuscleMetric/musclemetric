@@ -2,7 +2,7 @@ import { newClient, uid, type Workspace } from "./model";
 
 // A workspace belongs to an explicitly provisioned account. Only this client
 // can use the signed-in account's Personal history.
-export function createWorkspace(): Workspace {
+export function createWorkspace(ownerName: string): Workspace {
   const forms = [
     {
       id: uid(),
@@ -26,7 +26,7 @@ export function createWorkspace(): Workspace {
       ],
     },
   ];
-  const self = newClient("MuscleMetric", "In person", "", forms[0]);
+  const self = newClient(ownerName, "In person", "", forms[0]);
   return {
     version: 2,
     clients: [{ ...self, id: "self", status: "Active" }],

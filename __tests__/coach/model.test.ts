@@ -24,7 +24,7 @@ describe("private Coach demo", () => {
   });
 
   it("starts with only the active account and blank form templates", () => {
-    const w = createWorkspace();
+    const w = createWorkspace("MuscleMetric");
     expect(w.clients).toEqual([
       expect.objectContaining({
         id: "self",
@@ -119,7 +119,7 @@ const booking: Slot = {
   client: "self",
   state: "Booked",
 };
-const calendar: Workspace = createWorkspace();
+const calendar: Workspace = createWorkspace("MuscleMetric");
 const weekly = occurrences(start, "Weekly", 3);
 
 describe("Coach calendar", () => {

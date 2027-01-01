@@ -9,7 +9,7 @@ import {
 } from "@/features/coach/model";
 
 export function seed(): Workspace {
-  const w = createWorkspace();
+  const w = createWorkspace("MuscleMetric");
   const [intake, check] = w.forms;
   const plan = {
     id: "upper",

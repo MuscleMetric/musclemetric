@@ -1,7 +1,12 @@
 import React from "react";
 import { Alert } from "react-native";
 import { fireEvent, render, renderHook } from "@testing-library/react-native";
-import { Booking, Calendar, useBooking } from "@/features/coach/Calendar";
+import {
+  AddBooking,
+  Booking,
+  Calendar,
+  useBooking,
+} from "@/features/coach/Calendar";
 import { createWorkspace } from "@/features/coach/workspace";
 import { shift, type Client, type Workspace } from "@/features/coach/model";
 import type { Dialog } from "@/features/coach/ui";
@@ -37,7 +42,7 @@ jest.mock("expo-linear-gradient", () => ({
 }));
 
 beforeEach(() => {
-  mockWorkspace = createWorkspace();
+  mockWorkspace = createWorkspace("MuscleMetric");
   mockSlotId = "";
   mockSave.mockImplementation(async (w) => {
     mockWorkspace = JSON.parse(JSON.stringify(w));
@@ -106,7 +111,12 @@ test("distinguishes active clients sharing a name and excludes inactive clients"
 
 test("with no active client, the coach can still open or block time and is guided to Clients", async () => {
   mockWorkspace.clients[0].status = "Former";
-  const calendar = render(<Calendar />);
+  const calendar = render(
+    <>
+      <AddBooking />
+      <Calendar />
+    </>,
+  );
   fireEvent.press(calendar.getByText("View clients"));
   expect(mockOpen).toHaveBeenCalledWith({ screen: "Clients" });
   fireEvent.press(calendar.getByText("Add"));
@@ -246,4 +256,44 @@ test("ending an ongoing block frees the future while preserving elapsed time and
   } finally {
     alert.mockRestore();
   }
+});
+
+test("previews clashes and only skips unavailable repeats after explicit confirmation", async () => {
+  const initial = appointment();
+  const when = shift(+initial.values.when, 7);
+  await initial.dialog.save({ ...initial.values, when: String(when) });
+  const owner = mockWorkspace.clients[0];
+  // One held by the original appointment and two available for this series.
+  owner.sessionLedger = [
+    { at: Date.now(), id: "start", reason: "Initial", delta: 3 },
+  ];
+  const { dialog, values } = appointment(owner);
+  const v = {
+    ...values,
+    frequency: "Weekly",
+    count: "3",
+    when: initial.values.when,
+  };
+  const preview = render(<>{dialog.preview?.(v)}</>);
+  expect(preview.getByText("2 of 3 available")).toBeTruthy();
+  expect(preview.getByText("Clash")).toBeTruthy();
+  expect(preview.getByText(/Next free time/)).toBeTruthy();
+  expect(dialog.fields.find((f) => f.key === "overLimit")?.show?.(v)).toBe(
+    false,
+  );
+  expect(
+    dialog.fields
+      .find((f) => f.key === "overLimit")
+      ?.show?.({ ...v, count: "4" }),
+  ).toBe(true);
+  await expect(dialog.save(v)).rejects.toThrow(/already booked/);
+  expect(mockWorkspace.slots).toHaveLength(1);
+  await dialog.save({ ...v, conflicts: "Skip clashes" });
+  expect(mockWorkspace.slots.map((s) => s.when)).toEqual([
+    when,
+    +v.when,
+    shift(when, 7),
+  ]);
+  expect(mockWorkspace.slots[1].series).toBe(mockWorkspace.slots[2].series);
+  expect(mockWorkspace.slots[0].series).not.toBe(mockWorkspace.slots[1].series);
 });

@@ -30,6 +30,7 @@ jest.mock("@react-native-async-storage/async-storage", () => ({}));
 jest.mock("@expo/vector-icons/Ionicons", () => () => null);
 jest.mock("@react-native-community/datetimepicker", () => () => null);
 jest.mock("react-native-safe-area-context", () => ({
+  SafeAreaProvider: jest.requireActual("react-native").View,
   SafeAreaView: jest.requireActual("react-native").View,
 }));
 jest.mock("expo-router", () => ({ useRouter: () => mockRouter }));
@@ -62,7 +63,7 @@ jest.mock("@/features/coach/store", () => ({
 }));
 
 beforeEach(() => {
-  mockSaved = createWorkspace();
+  mockSaved = createWorkspace("MuscleMetric");
   mockOffline = false;
   mockRevision = 1;
   mockHistory.mockReturnValue({ items: [] });
@@ -124,6 +125,8 @@ test("a clean workspace lets MuscleMetric book without any sample data or paymen
   await openClients();
   expect(screen.queryByText(billing)).toBeNull();
   tap("MuscleMetric");
+  expect(mockHistory).not.toHaveBeenCalled();
+  tap("View my own history");
   expect(mockHistory).toHaveBeenCalled();
   tap("Bookings");
   expect(screen.queryByText(billing)).toBeNull();
@@ -357,4 +360,45 @@ test("failed removal leaves the client and intake stack accessible", async () =>
   expect(mockSaved.clients[0].status).toBe("Active");
   fireEvent.press(screen.getByRole("tab", { name: "Clients" }));
   expect(screen.getByText("Complete as client")).toBeTruthy();
+});
+
+test("existing clients can train immediately, receive sessions and complete intake later", async () => {
+  await openClients();
+  tap("Add client");
+  tap("Existing client");
+  expect(screen.queryByPlaceholderText("Main focus")).toBeNull();
+  fireEvent.changeText(
+    screen.getByPlaceholderText("Full name"),
+    "Jordan Example",
+  );
+  tap("Create client");
+  await screen.findByText("Start intake");
+  const client = mockSaved.clients[1];
+  expect(client).toMatchObject({
+    status: "Active",
+    focus: "",
+    name: "Jordan Example",
+  });
+  expect(client.answers).toBeUndefined();
+  expect(mockHistory).not.toHaveBeenCalled();
+  tap("Sessions remaining");
+  tap("Add sessions");
+  fireEvent.changeText(screen.getByPlaceholderText("Number of sessions"), "4");
+  mockOffline = true;
+  fireEvent.press(screen.getAllByText("Add sessions").at(-1)!);
+  await screen.findByText("Offline");
+  expect(mockSaved.clients[1].sessionLedger).toBeUndefined();
+  mockOffline = false;
+  fireEvent.press(screen.getAllByText("Add sessions").at(-1)!);
+  await screen.findByText("4 sessions remaining");
+  tap("Book session");
+  fireEvent.press(screen.getAllByText("Book session").at(-1)!);
+  await waitFor(() => expect(mockSaved.slots[0]?.client).toBe(client.id));
+  screen.unmount();
+  await openClients();
+  tap(client.name);
+  tap("4 sessions remaining");
+  await screen.findByText("1 reserved · 3 available");
+  expect(mockSaved.clients[0].sessionLedger).toBeUndefined();
+  expect(mockSaved.clients[1].sessionLedger).toHaveLength(1);
 });

@@ -1,13 +1,17 @@
+import { Attendance } from "./Attendance";
+import { balance } from "./allowance";
 import React from "react";
 import {
   Alert,
   Pressable,
   View,
   useWindowDimensions,
-  ScrollView,
+  StyleSheet,
 } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useCoach } from "./store";
+import { CalendarDates, weekStart } from "./CalendarDates";
+import { BookingActivity, SessionPrep } from "./SessionPrep";
 import {
   Client,
   Slot,
@@ -16,6 +20,7 @@ import {
   hour,
   midnight,
   occurrences,
+  previewSchedule,
   schedule,
   shift,
   uid,
@@ -26,7 +31,8 @@ import {
   Field,
   Fill,
   Heading,
-  PageTitle,
+  Initials,
+  Line,
   Row,
   T,
   Tabs,
@@ -38,9 +44,15 @@ const duration = (s: Slot) => s.when + s.minutes * 60000;
 const chronological = (a: Slot, b: Slot) => a.when - b.when;
 const clientName = (w: Workspace, id: string) =>
   w.clients.find((c) => c.id === id)?.name;
-const stateOf = (s: Slot) => (s.cancelled ? "Cancelled" : s.state);
-type Tracked = Slot & { audit?: string[] };
-function record(s: Tracked, message: string): Tracked {
+const stateOf = (s: Slot) =>
+  s.cancelled
+    ? "Cancelled"
+    : s.attendedAt != null
+      ? "Attended"
+      : s.noShowAt
+        ? "No-show"
+        : s.state;
+function record(s: Slot, message: string): Slot {
   return {
     ...s,
     audit: [date(Date.now(), true) + " · " + message, ...(s.audit ?? [])],
@@ -83,6 +95,34 @@ function reserve(w: Workspace, slot: Slot, client?: Client) {
     series: uid(),
   };
   return schedule(w, record(booked, "Booked"), [slot.when], slot.id);
+}
+function beyondBalance(
+  w: Workspace,
+  clientFor: (v: Values) => Client | undefined,
+  bookingCount: (v: Values) => number = () => 1,
+): Field {
+  return {
+    key: "overLimit",
+    resetOn: [
+      "type",
+      "client",
+      "frequency",
+      "count",
+      "when",
+      "minutes",
+      "conflicts",
+      "opening",
+    ],
+    label: "More bookings than available sessions",
+    choices: ["Book anyway"],
+    value: "",
+    show: (v) => {
+      const c = clientFor(v);
+      if (!c) return false;
+      const { tracked, available } = balance(w, c);
+      return tracked && bookingCount(v) > available;
+    },
+  };
 }
 export function useBooking() {
   const { w, edit, save, open } = useCoach();
@@ -134,6 +174,27 @@ export function useBooking() {
     }
     const isReservation = (v: Values) => v.type === "Use open slot";
     const isNewSession = (v: Values) => !isReservation(v) && v.type !== block;
+    const preview = (v: Values) => {
+      if (isReservation(v) || v.frequency === "Once") return [];
+      const count = +v.count;
+      const minutes =
+        v.type === block ? Math.ceil((+v.end - +v.when) / 60000) : +v.minutes;
+      if (
+        !Number.isInteger(count) ||
+        count < 1 ||
+        count > 52 ||
+        !Number.isInteger(minutes) ||
+        minutes < 1 ||
+        !Number.isFinite(+v.when)
+      )
+        return [];
+      return previewSchedule(
+        activeSlots,
+        occurrences(+v.when, v.frequency, count),
+        minutes,
+      );
+    };
+    const skip = "Skip clashes";
     edit({
       title: selected ? "Book session" : "Add to calendar",
       hint: selectedClient
@@ -217,7 +278,57 @@ export function useBooking() {
           value: "4",
           show: (v) => !isReservation(v) && v.frequency !== "Once",
         },
+        {
+          key: "conflicts",
+          label:
+            "Some dates are unavailable. Change the time or skip those dates.",
+          choices: [skip],
+          value: "",
+          resetOn: ["type", "frequency", "count", "when", "minutes", "end"],
+          show: (v) => preview(v).some((t) => t.when !== t.available),
+        },
+        beyondBalance(
+          w,
+          (v) =>
+            selectedClient ??
+            (v.type === booked ? choices.get(v.client) : undefined),
+          (v) =>
+            isReservation(v) || v.frequency === "Once"
+              ? 1
+              : preview(v).filter((t) => t.when === t.available).length,
+        ),
       ],
+      preview: (v) => {
+        const items = preview(v);
+        if (!items.length) return null;
+        const free = items.filter((t) => t.when === t.available).length;
+        return (
+          <Card>
+            <T strong>
+              {free} of {items.length} available
+            </T>
+            {items.map(({ when, available }) => (
+              <Row
+                key={when}
+                title={date(when, true)}
+                sub={
+                  when === available
+                    ? undefined
+                    : "Next free time · " + date(available, true)
+                }
+                warn={when !== available}
+                right={
+                  when === available
+                    ? "Available"
+                    : v.conflicts === skip
+                      ? "Skipped"
+                      : "Clash"
+                }
+              />
+            ))}
+          </Card>
+        );
+      },
       submit: selected ? "Book session" : "Add to calendar",
       save: async (v) => {
         if (isReservation(v)) {
@@ -256,9 +367,17 @@ export function useBooking() {
           state: blocked ? "Blocked" : client ? "Booked" : "Open",
           service: blocked ? "Unavailable" : v.service,
         };
-        const next = schedule(w, record(slot, slot.state), dates);
+        const chosen =
+          v.conflicts === skip
+            ? previewSchedule(activeSlots, dates, minutes)
+                .filter((t) => t.when === t.available)
+                .map((t) => t.when)
+            : dates;
+        if (!chosen.length)
+          throw Error("All dates clash. Choose a different start time.");
+        const next = schedule(w, record(slot, slot.state), chosen);
         await save(next);
-        selectDay?.(midnight(when));
+        selectDay?.(midnight(chosen[0]));
         open({
           screen: "Booking",
           id: next.slots.find((s) => s.series === slot.series)!.id,
@@ -272,6 +391,7 @@ export function SlotRow({ slot: s }: { slot: Slot }) {
   const { w, open } = useCoach();
   return (
     <Row
+      avatar={!!s.client && !s.cancelled}
       icon={
         s.cancelled
           ? "close-circle-outline"
@@ -296,162 +416,19 @@ export function SlotRow({ slot: s }: { slot: Slot }) {
     />
   );
 }
-function Week({ day, select }: { day: number; select: (t: number) => void }) {
-  const p = usePalette(),
-    { w } = useCoach();
-  const { fontScale } = useWindowDimensions();
-  const monday = shift(day, -((new Date(day).getDay() + 6) % 7));
-  const cellWidth = Math.max(44, Math.ceil(fontScale * 34));
-  const days = Array.from({ length: 7 }, (_, i) => shift(monday, i));
-  const arrow = (dir: number) => (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={dir === 1 ? "Next week" : "Previous week"}
-      style={({ pressed }) => ({
-        minHeight: 44,
-        minWidth: 44,
-        justifyContent: "center",
-        alignItems: "center",
-        opacity: pressed ? 0.55 : 1,
-      })}
-      onPress={() => select(shift(day, dir * 7))}
-    >
-      <Ionicons
-        name={dir === 1 ? "chevron-forward" : "chevron-back"}
-        size={21}
-        color={p.green}
-      />
-    </Pressable>
-  );
-  return (
-    <>
-      <View
-        style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap" }}
-      >
-        <View
-          style={{
-            minWidth: Math.min(220, 145 * fontScale),
-            flexGrow: 1,
-            flexShrink: 1,
-          }}
-        >
-          <T strong size={19}>
-            {new Date(day).toLocaleDateString("en-GB", {
-              month: "long",
-              year: "numeric",
-            })}
-          </T>
-        </View>
-        <View
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            marginLeft: "auto",
-          }}
-        >
-          <Pressable
-            accessibilityRole="button"
-            style={{
-              minHeight: 44,
-              minWidth: 44,
-              justifyContent: "center",
-              paddingHorizontal: 6,
-            }}
-            onPress={() => select(midnight())}
-          >
-            <T size={15} strong color={p.green}>
-              Today
-            </T>
-          </Pressable>
-          {arrow(-1)}
-          {arrow(1)}
-        </View>
-      </View>
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        key={monday + "-" + cellWidth}
-        style={{ flexGrow: 0 }}
-        contentOffset={{
-          x: Math.max(0, days.indexOf(day) - 3) * cellWidth,
-          y: 0,
-        }}
-        contentContainerStyle={{ flexGrow: 1 }}
-      >
-        {days.map((t) => {
-          const active = t === day,
-            d = new Date(t);
-          const total = w.slots.filter(
-            (s) => !s.cancelled && s.when < shift(t, 1) && duration(s) > t,
-          ).length;
-          return (
-            <Pressable
-              key={t}
-              accessibilityRole="button"
-              accessibilityLabel={date(t)}
-              accessibilityValue={{
-                text: total
-                  ? total === 1
-                    ? "1 entry"
-                    : total + " entries"
-                  : "No entries",
-              }}
-              accessibilityState={{ selected: active }}
-              onPress={() => select(t)}
-              style={({ pressed }) => ({
-                flex: 1,
-                minWidth: cellWidth,
-                gap: 4,
-                alignItems: "center",
-                paddingVertical: 8,
-                borderRadius: 14,
-                backgroundColor: active
-                  ? p.green
-                  : t === midnight() || pressed
-                    ? p.soft
-                    : "transparent",
-              })}
-            >
-              <T size={13} color={active ? p.button : p.sub}>
-                {d
-                  .toLocaleDateString("en-GB", { weekday: "short" })
-                  .slice(0, 2)}
-              </T>
-              <T size={18} strong color={active ? p.button : p.ink}>
-                {d.getDate()}
-              </T>
-              <View
-                style={{
-                  height: 5,
-                  width: 5,
-                  borderRadius: 3,
-                  backgroundColor: total
-                    ? active
-                      ? p.button
-                      : p.green
-                    : "transparent",
-                }}
-              />
-            </Pressable>
-          );
-        })}
-      </ScrollView>
-    </>
-  );
-}
-
 function AgendaEntry({ slot: s, day }: { slot: Slot; day: number }) {
-  const { w, open } = useCoach(),
+  const { w, open, liveSlotId } = useCoach(),
     p = usePalette();
   const { width, fontScale } = useWindowDimensions();
-  const stack = fontScale > 1.35 || width < 350;
+  const stack =
+    width / fontScale < 345 || duration(s) > shift(day, 1) || s.when < day;
   const start = s.when < day ? "Ongoing" : hour(s.when);
   const end =
     duration(s) > shift(day, 1) ? date(duration(s), true) : hour(duration(s));
   const title =
     clientName(w, s.client) ??
     (s.state === "Open" ? "Open slot" : "Time blocked");
-  const status = stateOf(s);
+  const status = s.id === liveSlotId ? "In progress" : stateOf(s);
   const detail = [s.state !== "Blocked" && s.service, s.location]
     .filter(Boolean)
     .join(" · ");
@@ -465,7 +442,8 @@ function AgendaEntry({ slot: s, day }: { slot: Slot; day: number }) {
       onPress={() => open({ screen: "Booking", id: s.id })}
       style={({ pressed }) => ({
         flexDirection: stack ? "column" : "row",
-        gap: stack ? 5 : 14,
+        alignItems: stack ? "stretch" : "center",
+        gap: stack ? 6 : 10,
         paddingVertical: 5,
         opacity: pressed ? 0.6 : 1,
         minHeight: 48,
@@ -476,7 +454,7 @@ function AgendaEntry({ slot: s, day }: { slot: Slot; day: number }) {
           {start} – {end}
         </T>
       ) : (
-        <View style={{ width: 74 * fontScale, gap: 4 }}>
+        <View style={{ width: 50 * fontScale, gap: 2 }}>
           <T size={16} strong>
             {start}
           </T>
@@ -489,10 +467,21 @@ function AgendaEntry({ slot: s, day }: { slot: Slot; day: number }) {
         style={{
           flexDirection: "row",
           alignItems: "center",
-          gap: 5,
+          gap: 10,
           ...(stack ? {} : { flex: 1 }),
         }}
       >
+        {s.client ? (
+          <Initials name={title} size={35} />
+        ) : (
+          <Ionicons
+            name={
+              s.state === "Open" ? "add-circle-outline" : "lock-closed-outline"
+            }
+            size={24}
+            color={p.green}
+          />
+        )}
         <Fill>
           <T strong size={17}>
             {title}
@@ -502,7 +491,10 @@ function AgendaEntry({ slot: s, day }: { slot: Slot; day: number }) {
               {detail}
             </T>
           )}
-          {(s.client || s.cancelled) && (
+          {(s.attendedAt != null ||
+            s.noShowAt ||
+            s.cancelled ||
+            s.id === liveSlotId) && (
             <T size={14} strong color={s.cancelled ? p.sub : p.green}>
               {status}
             </T>
@@ -514,12 +506,20 @@ function AgendaEntry({ slot: s, day }: { slot: Slot; day: number }) {
   );
 }
 
-function Agenda({ slots, day }: { slots: Slot[]; day?: number }) {
+function Agenda({
+  slots,
+  day,
+  startDay,
+}: {
+  slots: Slot[];
+  day?: number;
+  startDay?: number;
+}) {
   const p = usePalette();
   const [limit, setLimit] = React.useState(24);
   const groups = new Map<number, Slot[]>();
   for (const s of slots.slice(0, limit)) {
-    const start = day ?? midnight(s.when);
+    const start = day ?? Math.max(startDay ?? -Infinity, midnight(s.when));
     if (!groups.has(start)) groups.set(start, []);
     groups.get(start)!.push(s);
   }
@@ -527,12 +527,17 @@ function Agenda({ slots, day }: { slots: Slot[]; day?: number }) {
     <>
       {Array.from(groups, ([start, entries]) => (
         <React.Fragment key={start}>
-          <Heading title={date(start)} />
+          {day === undefined && <Heading title={date(start)} />}
           <Card>
             {entries.map((s, i) => (
               <React.Fragment key={s.id}>
                 {i > 0 && (
-                  <View style={{ height: 1, backgroundColor: p.line }} />
+                  <View
+                    style={{
+                      height: StyleSheet.hairlineWidth,
+                      backgroundColor: p.line,
+                    }}
+                  />
                 )}
                 <AgendaEntry slot={s} day={start} />
               </React.Fragment>
@@ -551,77 +556,142 @@ function Agenda({ slots, day }: { slots: Slot[]; day?: number }) {
   );
 }
 
+function useCalendarSelection() {
+  const { page, remember } = useCoach();
+  const day = Number(page.query ?? midnight());
+  const section = page.section ?? "Day";
+  const agenda = ["Upcoming", "Open", "Cancelled"].includes(section);
+  return { day, section, agenda, remember };
+}
+
+export function AddBooking() {
+  const { day, section, agenda, remember } = useCalendarSelection();
+  const book = useBooking();
+  return (
+    <Button
+      secondary
+      icon="add"
+      title="Add"
+      onPress={() =>
+        book(
+          undefined,
+          agenda ? midnight() : day,
+          (t) => remember({ query: String(t), section: "Day" }),
+          section === "Open",
+        )
+      }
+    />
+  );
+}
+
 export function Calendar() {
-  const { w, open, page, remember } = useCoach(),
-    book = useBooking();
+  const { w, open } = useCoach();
+  const { day, section, agenda, remember } = useCalendarSelection();
   const hasActiveClient = w.clients.some((c) => c.status === "Active");
-  const day = Number(page.query ?? midnight()),
-    tab = page.section ?? "Day";
-  const select = (t: number) => remember({ query: String(t), section: "Day" });
+  const tab = agenda ? "Agenda" : section;
+  const week = tab === "Week";
+  const from = week ? weekStart(day) : day;
+  const until = shift(from, week ? 7 : 1);
+  const select = (t: number) =>
+    remember({ query: String(t), section: week ? "Day" : tab });
+  const now = Date.now();
   const slots = w.slots
-    .filter((s) =>
-      tab === "Cancelled"
-        ? s.cancelled
-        : !s.cancelled &&
-          (tab === "Day"
-            ? s.when < shift(day, 1) && duration(s) > day
-            : tab === "Open"
-              ? s.state === "Open" && s.when > Date.now()
-              : duration(s) > Date.now()),
-    )
+    .filter((s) => {
+      if (section === "Cancelled") return s.cancelled;
+      if (s.cancelled) return false;
+      if (section === "Open") return s.state === "Open" && s.when > now;
+      if (section === "Upcoming")
+        return s.attendedAt == null && !s.noShowAt && duration(s) > now;
+      return s.when < until && duration(s) > from;
+    })
     .sort(chronological);
+  const sessions = slots.filter((s) => s.state === "Booked");
+  const bookedMinutes = sessions.reduce((sum, s) => sum + s.minutes, 0);
+  const length = [
+    bookedMinutes >= 60 && Math.floor(bookedMinutes / 60) + " hr",
+    bookedMinutes % 60 > 0 && (bookedMinutes % 60) + " min",
+  ]
+    .filter(Boolean)
+    .join(" ");
   return (
     <>
-      <PageTitle title="Calendar">
-        <Button
-          icon="add"
-          title="Add"
-          onPress={() =>
-            book(
-              undefined,
-              tab === "Day" ? day : midnight(),
-              select,
-              tab === "Open",
-            )
-          }
-        />
-      </PageTitle>
       <Tabs
-        items={["Day", "Upcoming", "Open", "Cancelled"]}
+        items={["Day", "Week", "Month", "Agenda"]}
         value={tab}
-        select={(section) => remember({ section })}
+        select={(next) =>
+          remember({ section: next === "Agenda" ? "Upcoming" : next })
+        }
       />
-      {tab === "Day" && <Week day={day} select={select} />}
-      {slots.length ? (
-        <Agenda
-          key={tab + day}
-          slots={slots}
-          day={tab === "Day" ? day : undefined}
+      {agenda ? (
+        <Tabs
+          items={["Upcoming", "Open", "Cancelled"]}
+          value={section}
+          select={(next) => remember({ section: next })}
         />
       ) : (
         <>
-          {tab === "Day" && <Heading title={date(day)} />}
-          <Card>
-            <T strong>
-              {tab === "Cancelled"
-                ? "No cancellations"
-                : tab === "Open"
-                  ? "No open slots"
-                  : tab === "Upcoming"
-                    ? "Nothing coming up"
-                    : "No sessions"}
-            </T>
-            {tab !== "Cancelled" && (
-              <T muted>
-                {tab === "Day" && day < midnight()
-                  ? "Select another date to plan a session."
-                  : hasActiveClient
-                    ? "Use Add to book a session, open a slot or block time."
-                    : "Activate a client to book their first session. You can open slots or block time now."}
-              </T>
-            )}
-          </Card>
+          <CalendarDates
+            day={day}
+            slots={w.slots}
+            month={tab === "Month"}
+            select={select}
+            moveTo={(t) => remember({ query: String(t) })}
+          />
+          <Heading
+            title={
+              week
+                ? "Week schedule"
+                : new Date(day).toLocaleDateString("en-GB", {
+                    weekday: "long",
+                    day: "numeric",
+                    month: "short",
+                  })
+            }
+            action="Today"
+            onPress={() =>
+              remember({ query: String(midnight()), section: "Day" })
+            }
+          />
         </>
+      )}
+      {slots.length ? (
+        <>
+          <Agenda
+            key={section + day}
+            slots={slots}
+            startDay={week ? from : undefined}
+            day={week || agenda ? undefined : day}
+          />
+          {!agenda && sessions.length > 0 && (
+            <T muted size={14}>
+              {sessions.length} {sessions.length === 1 ? "session" : "sessions"}{" "}
+              · {length} scheduled
+            </T>
+          )}
+        </>
+      ) : (
+        <Card>
+          <T strong>
+            {section === "Cancelled"
+              ? "No cancellations"
+              : section === "Open"
+                ? "No open slots"
+                : section === "Upcoming"
+                  ? "Nothing coming up"
+                  : week
+                    ? "No appointments this week"
+                    : "No appointments"}
+          </T>
+          {section !== "Cancelled" && (
+            <T muted>
+              {!agenda && until <= midnight()
+                ? "Select another date to plan a session."
+                : hasActiveClient
+                  ? "Use Add to book a session, open a slot or block time."
+                  : "Activate a client to book their first session. You can open slots or block time now."}
+            </T>
+          )}
+        </Card>
       )}
       {!hasActiveClient && (
         <Button
@@ -635,14 +705,21 @@ export function Calendar() {
 }
 
 export function Booking() {
-  const { w, page, open, edit, save, run, busy } = useCoach();
-  const s: Tracked | undefined = w.slots.find((x) => x.id === page.id);
+  const palette = usePalette();
+  const { w, page, open, edit, save, run, busy, liveSlotId } = useCoach();
+  const s: Slot | undefined = w.slots.find((x) => x.id === page.id);
   if (!s) return <T muted>Booking unavailable.</T>;
   const series = w.slots
     .filter((x) => x.series === s.series && !x.cancelled)
     .sort(chronological);
   const now = Date.now();
-  const editable = !s.cancelled && s.when > now;
+  const editable =
+    !s.cancelled &&
+    s.attendedAt == null &&
+    !s.noShowAt &&
+    !s.sessionId &&
+    s.id !== liveSlotId &&
+    s.when > now;
   const ongoingBlock =
     !s.cancelled &&
     s.state === "Blocked" &&
@@ -676,7 +753,15 @@ export function Booking() {
         },
       ],
     );
-  const later = series.filter((x) => x.when >= s.when && x.client === s.client);
+  const later = series.filter(
+    (x) =>
+      x.when >= s.when &&
+      x.client === s.client &&
+      x.attendedAt == null &&
+      !x.noShowAt &&
+      !x.sessionId &&
+      x.id !== liveSlotId,
+  );
   const c = w.clients.find((x) => x.id === s.client);
   const choices = clientChoices(w);
   function cancel(all: boolean) {
@@ -712,7 +797,10 @@ export function Booking() {
     edit({
       title: "Book this slot",
       hint: date(slot.when, true) + " · " + slot.service,
-      fields: [clientField(choices)],
+      fields: [
+        clientField(choices),
+        beyondBalance(w, (v) => choices.get(v.client)),
+      ],
       submit: "Confirm session",
       save: async (v) => {
         await save(reserve(w, slot, choices.get(v.client)));
@@ -751,44 +839,86 @@ export function Booking() {
   }
   return (
     <>
-      <T size={27} strong>
-        {s.service}
-      </T>
-      <T muted strong size={15}>
-        {stateOf(s)} · {s.minutes} min
-        {series.length > 1 ? " · " + series.length + " in series" : ""}
-      </T>
-      <Card>
+      <View style={{ gap: 10 }}>
         {c && (
-          <Row
-            avatar
-            title={c.name}
-            sub={c.status}
+          <Pressable
+            accessibilityRole="button"
             onPress={() =>
               open({ screen: "Client", client: c.id, id: "Bookings" })
             }
-          />
+          >
+            <Line>
+              <Initials name={c.name} size={50} />
+              <Fill>
+                <T strong size={24}>
+                  {c.name}
+                </T>
+                <T muted size={15}>
+                  {s.service}
+                </T>
+              </Fill>
+              <Ionicons name="chevron-forward" size={17} color={palette.sub} />
+            </Line>
+          </Pressable>
         )}
-        <Row
-          icon="calendar-outline"
-          title={date(s.when, true)}
-          sub={
-            "Until " +
-            (midnight(duration(s)) !== midnight(s.when)
+        {!c && (
+          <T strong size={26}>
+            {s.service}
+          </T>
+        )}
+        <View style={{ gap: 4 }}>
+          <T strong>
+            {date(s.when, true)} –{" "}
+            {midnight(duration(s)) !== midnight(s.when)
               ? date(duration(s), true)
-              : hour(duration(s))) +
-            (s.location ? " · " + s.location : "")
-          }
+              : hour(duration(s))}
+          </T>
+          <T muted size={15}>
+            {[
+              s.id === liveSlotId ? "In progress" : stateOf(s),
+              s.minutes + " min",
+              s.location,
+              series.length > 1 && series.length + " in series",
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </T>
+        </View>
+      </View>
+      {c &&
+        !s.cancelled &&
+        s.state === "Booked" &&
+        (s.attendedAt != null ? (
+          <Card>
+            <T strong>Attendance confirmed</T>
+            <T muted>{date(s.attendedAt, true)}</T>
+            {c.status !== "Former" &&
+              s.sessionId &&
+              c.sessions.some(
+                (item) => item.id === s.sessionId && item.completed,
+              ) && (
+                <Button
+                  title="View session results"
+                  onPress={() =>
+                    open({ screen: "Workout", client: c.id, id: s.sessionId })
+                  }
+                />
+              )}
+          </Card>
+        ) : c.status === "Active" && !s.noShowAt && !s.sessionId ? (
+          <SessionPrep key={s.id} client={c} slot={s} />
+        ) : null)}
+      {c && !s.cancelled && s.state === "Booked" && (
+        <Attendance key={"attendance-" + s.id} client={c} slot={s} />
+      )}
+      {editable && (!s.client || c?.status === "Active") && (
+        <Button
+          secondary
+          title={series.length > 1 ? "Change this occurrence" : "Reschedule"}
+          disabled={busy}
+          onPress={() => reschedule(s)}
         />
-        {editable && (!s.client || c?.status === "Active") && (
-          <Button
-            secondary
-            title={series.length > 1 ? "Change this occurrence" : "Reschedule"}
-            disabled={busy}
-            onPress={() => reschedule(s)}
-          />
-        )}
-      </Card>
+      )}
       {s.state === "Open" &&
         editable &&
         (choices.size ? (
@@ -813,16 +943,6 @@ export function Booking() {
           disabled={busy}
           onPress={endBlock}
         />
-      )}
-      {!!s.audit?.length && (
-        <Card>
-          <T strong>Activity</T>
-          {s.audit.map((a, i) => (
-            <T muted key={i} size={13}>
-              {a}
-            </T>
-          ))}
-        </Card>
       )}
       {editable && (
         <>
@@ -850,6 +970,7 @@ export function Booking() {
           )}
         </>
       )}
+      <BookingActivity key={"history-" + s.id} slot={s} />
       {series.length > 1 && (
         <Card>
           <T strong>Series</T>

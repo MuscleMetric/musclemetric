@@ -1,3 +1,5 @@
+import { validCardio } from "./cardio";
+import { validRows } from "./liveModel";
 import type { Workspace, Plan, Questionnaire } from "./model";
 
 // Guard the persisted v2 document before mounting any screens. A failed read
@@ -7,7 +9,14 @@ function validPlan(plan: Plan) {
     !!plan &&
     typeof plan.title === "string" &&
     Array.isArray(plan.exercises) &&
-    plan.exercises.every((e) => typeof e?.name === "string")
+    plan.exercises.every(
+      (e) =>
+        typeof e?.name === "string" &&
+        (e.logging === undefined ||
+          e.logging === "cardio" ||
+          e.logging === "strength") &&
+        (e.cardioTarget === undefined || validCardio(e.cardioTarget)),
+    )
   );
 }
 function validForm(form: Questionnaire) {
@@ -28,6 +37,20 @@ export function validateWorkspace(w: Workspace) {
         c?.id &&
         typeof c.name === "string" &&
         validForm(c.intake) &&
+        (c.sessionLedger === undefined ||
+          (Array.isArray(c.sessionLedger) &&
+            c.sessionLedger.every(
+              (e) =>
+                typeof e?.id === "string" &&
+                Number.isFinite(e.at) &&
+                Number.isInteger(e.delta) &&
+                Math.abs(e.delta) <= 999 &&
+                typeof e.reason === "string" &&
+                (e.ref === undefined ||
+                  (typeof e.ref === "string" && Math.abs(e.delta) <= 1)),
+            ) &&
+            new Set(c.sessionLedger.map((e) => e.id)).size ===
+              c.sessionLedger.length)) &&
         Array.isArray(c.notes) &&
         Array.isArray(c.goals) &&
         c.goals.every((g) => Array.isArray(g?.history)) &&
@@ -37,11 +60,32 @@ export function validateWorkspace(w: Workspace) {
         c.sessions.every(
           (s) =>
             validPlan(s?.plan) &&
+            (s.live === undefined ||
+              (!!s.live?.id &&
+                Number.isFinite(s.live.started) &&
+                Number.isFinite(s.live.seconds) &&
+                validRows(s.live.exercises))) &&
             (!s.results ||
               (Array.isArray(s.results) &&
                 s.results.length === s.plan.exercises.length)),
         ),
     ) &&
+    (w.coachFavourites === undefined ||
+      (Array.isArray(w.coachFavourites) &&
+        w.coachFavourites.every((id) => typeof id === "string"))) &&
+    (w.coachExercises === undefined ||
+      (Array.isArray(w.coachExercises) &&
+        w.coachExercises.every(
+          (e) =>
+            typeof e?.name === "string" &&
+            typeof e.catalogueId === "string" &&
+            typeof e.sets === "string" &&
+            typeof e.reps === "string" &&
+            (e.equipment === undefined || typeof e.equipment === "string") &&
+            (e.muscles === undefined ||
+              (Array.isArray(e.muscles) &&
+                e.muscles.every((m) => typeof m === "string"))),
+        ))) &&
     Array.isArray(w.plans) &&
     w.plans.every(validPlan) &&
     Array.isArray(w.forms) &&
@@ -52,6 +96,9 @@ export function validateWorkspace(w: Workspace) {
       (s) =>
         s?.id &&
         Number.isFinite(s.when) &&
+        (s.attendedAt === undefined || Number.isFinite(s.attendedAt)) &&
+        (s.noShowAt === undefined ||
+          (Number.isFinite(s.noShowAt) && !s.attendedAt)) &&
         Number.isInteger(s.minutes) &&
         s.minutes > 0 &&
         (s.state === "Booked"

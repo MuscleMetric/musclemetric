@@ -27,12 +27,31 @@ import {
   persist,
   Store,
 } from "./store";
-import { Dialog, Form, Button, T, Line, Fill, usePalette, Icon } from "./ui";
-import { Today, Clients, Detail, Intake, CheckIn } from "./Clients";
+import {
+  Dialog,
+  Form,
+  Button,
+  T,
+  Line,
+  Fill,
+  PageTitle,
+  usePalette,
+  Icon,
+} from "./ui";
+import { Today, Insights } from "./Today";
+import { Clock, Live } from "./Live";
+import { useCoachActivity } from "./useCoachActivity";
+import { useDraft } from "./liveDraft";
+import { alreadySaved, checkDraft, startDraft } from "./liveModel";
+import { loadLiveDraftForUser } from "@/app/features/workouts/live/persist/local";
+import { isLiveDraftCompleted } from "@/lib/workoutSaveIdentity";
+import { ModeSwitch } from "./ModeSwitch";
+import { AddClient, Clients, Detail, Intake, CheckIn } from "./Clients";
 import { History } from "./History";
-import { Calendar, Booking } from "./Calendar";
+import { AddBooking, Calendar, Booking } from "./Calendar";
 import { Library, Programme, Workout, FormBuilder } from "./Library";
 const screens = {
+  Insights,
   Today,
   Clients,
   Calendar,
@@ -47,10 +66,11 @@ const screens = {
   Intake,
 };
 const nav = [
-  ["Today", "grid-outline"],
+  ["Today", "sunny-outline"],
   ["Clients", "people-outline"],
   ["Calendar", "calendar-outline"],
   ["Library", "layers-outline"],
+  ["Insights", "stats-chart-outline"],
 ] as const;
 export default function Coach() {
   const { session } = useAuth();
@@ -67,6 +87,28 @@ function Workspace({ id }: { id: string }) {
     [dialog, edit] = useState<Dialog>(),
     [busy, wait] = useState(false),
     lock = useRef(false);
+  const {
+    draft,
+    status,
+    change,
+    latest,
+    retry: retryDraft,
+  } = useDraft(id, snapshot?.workspace);
+  useCoachActivity(
+    id,
+    draft,
+    snapshot?.workspace.clients.find((c) => c.id === draft?.client),
+    status === "ready" || status === "unsaved",
+  );
+  const [logging, showLive] = useState(false);
+  const starting = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const [stack, go] = useState<Page[]>([{ screen: "Today" }]),
     page = stack[stack.length - 1];
   const scroll = useRef<ScrollView>(null);
@@ -109,21 +151,48 @@ function Workspace({ id }: { id: string }) {
         : (savedTabs.current.get(screen) ?? [{ screen }]),
     );
   }
-  const exit = () =>
+  const leave = () =>
     lock.current
       ? undefined
       : router.canGoBack()
         ? router.back()
-        : router.replace("/(tabs)/user");
+        : router.replace("/(tabs)");
+  function exit() {
+    if (lock.current) return;
+    const pending = latest.current;
+    if (!draft || !pending) {
+      leave();
+      return;
+    }
+    void pending.then(
+      () => {
+        if (mounted.current && latest.current === pending) leave();
+      },
+      () =>
+        Alert.alert(
+          "Draft not saved",
+          "Keep Coach open and retry before switching to Personal.",
+          [
+            { text: "Stay here", style: "cancel" },
+            { text: "Retry", onPress: () => change(draft) },
+          ],
+        ),
+    );
+  }
   const back = () => {
     // Only the explicit Personal action can leave a loaded workspace.
-    if (lock.current || stack.length === 1) return;
+    if (lock.current) return;
+    if (logging) {
+      showLive(false);
+      return;
+    }
+    if (stack.length === 1) return;
     go((s) => (s.length > 1 ? s.slice(0, -1) : s));
   };
   const gesture = PanResponder.create({
     onMoveShouldSetPanResponderCapture: (_, g) =>
       Platform.OS === "ios" &&
-      stack.length > 1 &&
+      (logging || stack.length > 1) &&
       g.x0 < 24 &&
       g.dx > 8 &&
       g.dx > Math.abs(g.dy) * 2,
@@ -137,7 +206,7 @@ function Workspace({ id }: { id: string }) {
       .then((value) => {
         if (active) {
           if (value) set(value);
-          else router.replace("/(tabs)/user");
+          else router.replace("/(tabs)");
         }
       })
       .catch((e) => {
@@ -183,8 +252,83 @@ function Workspace({ id }: { id: string }) {
       </SafeAreaView>
     );
   const w = snapshot.workspace;
+  function resume() {
+    if (draft)
+      void begin({
+        screen: "Live",
+        client: draft.client,
+        id: draft.slotId,
+        assignment: draft.assignment,
+      });
+  }
+  async function begin(next: Page) {
+    if (lock.current || starting.current) return;
+    if (status === "loading" || status === "error" || status === "invalid") {
+      Alert.alert(
+        "Checking your session",
+        "Wait for draft recovery or retry from the bar below.",
+      );
+      return;
+    }
+    if (draft) {
+      if (!(
+        draft.client === next.client &&
+        draft.slotId === next.id &&
+        (draft.slotId || draft.assignment === next.assignment)
+      )) {
+        Alert.alert(
+          "Session already in progress",
+          "Finish or discard the current session before starting another.",
+          [
+            { text: "Cancel", style: "cancel" },
+            { text: "Resume", onPress: resume },
+          ],
+        );
+        return;
+      }
+    }
+    starting.current = true;
+    try {
+      if (next.client === "self") {
+        const own = await loadLiveDraftForUser(id);
+        if (own && !(await isLiveDraftCompleted(own, id))) {
+          if (mounted.current)
+            Alert.alert(
+              "Personal workout in progress",
+              "Resume your workout in Personal before coaching yourself.",
+              [
+                { text: "Stay in Coach" },
+                { text: "Return to Personal", onPress: exit },
+              ],
+            );
+          return;
+        }
+      }
+      if (!mounted.current) return;
+      if (!draft) change(startDraft(w, next));
+      showLive(true);
+      feedback("selection");
+    } catch (e) {
+      if (mounted.current)
+        Alert.alert(
+          "Couldn’t start",
+          e instanceof Error ? e.message : "Please try again.",
+        );
+    } finally {
+      starting.current = false;
+    }
+  }
   const save: Store["save"] = async (next) => {
     if (lock.current) throw Error("Still saving. Please try again.");
+    if (draft && !alreadySaved(next, draft)) {
+      try {
+        checkDraft(next, draft);
+      } catch {
+        throw Error(
+          "Finish or discard the live session before changing its client, appointment or workout.",
+        );
+      }
+    }
     lock.current = true;
     wait(true);
     try {
@@ -214,6 +358,8 @@ function Workspace({ id }: { id: string }) {
     }
   };
   const store: Store = {
+    ownerId: id,
+    liveSlotId: draft?.slotId,
     w,
     page,
     busy,
@@ -231,29 +377,32 @@ function Workspace({ id }: { id: string }) {
     },
     remember: (values) =>
       go((s) => [...s.slice(0, -1), { ...s[s.length - 1], ...values }]),
-    open: (next) =>
-      go((s) => {
-        if (lock.current) return s;
-        const top = s[s.length - 1];
-        if (
-          top.screen === next.screen &&
-          top.id === next.id &&
-          top.client === next.client &&
-          top.preview === next.preview &&
-          top.assignment === next.assignment
-        )
-          return s;
-        if (page.screen === "Intake" && page.client === next.client) {
-          const previous = s[s.length - 2];
-          if (
-            previous?.screen === next.screen &&
-            previous.client === next.client
-          )
-            return s.slice(0, -1);
-          return [...s.slice(0, -1), next];
-        }
-        return [...s, next];
-      }),
+    open: (next) => {
+      return next.screen === "Live"
+        ? void begin(next)
+        : go((s) => {
+            if (lock.current) return s;
+            const top = s[s.length - 1];
+            if (
+              top.screen === next.screen &&
+              top.id === next.id &&
+              top.client === next.client &&
+              top.preview === next.preview &&
+              top.assignment === next.assignment
+            )
+              return s;
+            if (page.screen === "Intake" && page.client === next.client) {
+              const previous = s[s.length - 2];
+              if (
+                previous?.screen === next.screen &&
+                previous.client === next.client
+              )
+                return s.slice(0, -1);
+              return [...s.slice(0, -1), next];
+            }
+            return [...s, next];
+          });
+    },
     back,
     update: (c) =>
       save({ ...w, clients: w.clients.map((a) => (a.id === c.id ? c : a)) }),
@@ -262,7 +411,33 @@ function Workspace({ id }: { id: string }) {
         .then(after)
         .catch((e) => Alert.alert("Couldn’t save", e.message)),
   };
-  const Screen = screens[page.screen];
+  if (logging && draft)
+    return (
+      <Context.Provider value={store}>
+        <SafeAreaView
+          edges={["top"]}
+          style={{ flex: 1, backgroundColor: p.bg }}
+          {...gesture.panHandlers}
+        >
+          <Live
+            draft={draft}
+            change={change}
+            unsaved={status === "unsaved"}
+            close={(sessionId) => {
+              if (lock.current) return;
+              showLive(false);
+              if (sessionId)
+                store.open({
+                  screen: "Workout",
+                  client: draft.client,
+                  id: sessionId,
+                });
+            }}
+          />
+        </SafeAreaView>
+      </Context.Provider>
+    );
+  const Screen = page.screen === "Live" ? Today : screens[page.screen];
   return (
     <Context.Provider value={store}>
       <SafeAreaView
@@ -270,59 +445,31 @@ function Workspace({ id }: { id: string }) {
         {...gesture.panHandlers}
         style={{ flex: 1, backgroundColor: p.bg }}
       >
-        <View style={{ paddingHorizontal: 18, paddingVertical: 4 }}>
-          <Line>
-            {stack.length > 1 && (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Back"
-                onPress={back}
-                style={({ pressed }) => ({
-                  height: 44,
-                  width: 44,
-                  marginLeft: -12,
-                  alignItems: "center",
-                  justifyContent: "center",
-                  opacity: pressed ? 0.5 : 1,
-                })}
-              >
-                <Ionicons color={p.ink} name="chevron-back" size={24} />
-              </Pressable>
-            )}
-            {stack.length === 1 && (
-              <Ionicons name="pulse" size={24} color={p.green} />
-            )}
-            <Fill>
-              <T strong size={17} color={p.green}>
-                {page.preview
-                  ? "Client preview"
-                  : stack.length === 1
-                    ? "Coach"
-                    : page.screen === "Client"
-                      ? "Client profile"
-                      : page.screen}
-              </T>
-            </Fill>
-            {busy && <ActivityIndicator color={p.green} />}
-            <Pressable
-              accessibilityRole="button"
+        <PageTitle
+          title={
+            page.preview
+              ? "Client preview"
+              : page.screen === "Client"
+                ? "Client profile"
+                : page.screen === "Booking"
+                  ? "Appointment"
+                  : page.screen
+          }
+          onBack={stack.length > 1 ? back : undefined}
+        >
+          {busy && <ActivityIndicator color={p.green} />}
+          {stack.length === 1 && page.screen === "Today" && (
+            <ModeSwitch
+              label="Personal mode"
+              color={p.green}
+              background={p.soft}
               onPress={exit}
-              style={({ pressed }) => ({
-                minHeight: 44,
-                justifyContent: "center",
-                paddingHorizontal: 6,
-                opacity: pressed ? 0.5 : 1,
-              })}
-            >
-              <Line>
-                <Ionicons name="swap-horizontal" size={16} color={p.green} />
-                <T strong color={p.green} size={15}>
-                  Personal
-                </T>
-              </Line>
-            </Pressable>
-          </Line>
-        </View>
+              disabled={busy}
+            />
+          )}
+          {page.screen === "Clients" && <AddClient />}
+          {page.screen === "Calendar" && <AddBooking />}
+        </PageTitle>
         <KeyboardAvoidingView
           style={{ flex: 1 }}
           behavior={Platform.OS === "ios" ? "padding" : undefined}
@@ -355,7 +502,7 @@ function Workspace({ id }: { id: string }) {
               keyboardShouldPersistTaps="handled"
               contentContainerStyle={{
                 padding: 18,
-                paddingTop: 8,
+                paddingTop: 14,
                 gap: 13,
                 paddingBottom: 48,
                 maxWidth: 700,
@@ -367,6 +514,64 @@ function Workspace({ id }: { id: string }) {
             </ScrollView>
           </Animated.View>
         </KeyboardAvoidingView>
+        {!page.preview && draft && (
+          <Pressable
+            accessibilityRole="button"
+            onPress={resume}
+            disabled={busy}
+            style={{
+              minHeight: 50,
+              justifyContent: "center",
+              paddingHorizontal: 18,
+              backgroundColor: p.soft,
+            }}
+          >
+            <Line>
+              <Ionicons name="play" color={p.green} size={17} />
+              <Fill>
+                <T color={p.green} strong size={15}>
+                  Resume ·{" "}
+                  {w.clients.find((c) => c.id === draft.client)?.name ??
+                    "Session"}
+                </T>
+                {status === "unsaved" && <T size={13}>Draft not saved</T>}
+              </Fill>
+              <Clock
+                started={draft.started}
+                ended={draft.finishAttempt}
+                small
+              />
+            </Line>
+          </Pressable>
+        )}
+        {status === "invalid" && (
+          <Button
+            title="Unreadable draft · Options"
+            secondary
+            onPress={() =>
+              Alert.alert(
+                "Can't read local session",
+                "Retry or discard this device's unreadable session. Saved workouts stay intact.",
+                [
+                  { text: "Cancel", style: "cancel" },
+                  { text: "Retry", onPress: retryDraft },
+                  {
+                    text: "Discard draft",
+                    style: "destructive",
+                    onPress: () => change(null),
+                  },
+                ],
+              )
+            }
+          />
+        )}
+        {(status === "error" || (!draft && status === "unsaved")) && (
+          <Button
+            secondary
+            title="Session recovery failed · Retry"
+            onPress={retryDraft}
+          />
+        )}
         <SafeAreaView
           edges={["bottom"]}
           style={{

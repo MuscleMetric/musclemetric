@@ -45,6 +45,7 @@ jest.mock("@/lib/supabase", () => ({
 }));
 jest.mock("@expo/vector-icons/Ionicons", () => () => null);
 jest.mock("react-native-safe-area-context", () => ({
+  SafeAreaProvider: jest.requireActual("react-native").View,
   SafeAreaView: jest.requireActual("react-native").View,
 }));
 jest.mock("@react-native-community/datetimepicker", () => () => null);
@@ -57,7 +58,7 @@ beforeEach(() => {
   mockQuery.eq.mockReturnThis();
   mockQuery.update.mockReturnThis();
   mockQuery.maybeSingle.mockResolvedValue({
-    data: { revision: 1, workspace: createWorkspace() },
+    data: { revision: 1, workspace: createWorkspace("MuscleMetric") },
   });
 });
 afterEach(() => {
@@ -72,7 +73,7 @@ test("opening /coach directly checks access and never provisions an unapproved a
   mockQuery.maybeSingle.mockResolvedValueOnce({ data: null });
   await act(async () => r.rerender(<CoachRoute />));
   expect(mockQuery.eq).toHaveBeenCalledWith("owner_id", "unapproved");
-  expect(mockRouter.replace).toHaveBeenCalledWith("/(tabs)/user");
+  expect(mockRouter.replace).toHaveBeenCalledWith("/(tabs)");
   expect(r.queryByText("MuscleMetric")).toBeNull();
   expect(mockQuery.update).not.toHaveBeenCalled();
   expect(mockRpc).not.toHaveBeenCalled();
@@ -113,15 +114,35 @@ test("root swipes and hardware back stay in Coach, while detail swipes pop one p
   pressBack();
   expect(mockRouter.back).not.toHaveBeenCalled();
   expect(mockRouter.replace).not.toHaveBeenCalled();
-  fireEvent.press(r.getByText("Personal"));
+  expect(r.queryByText("Personal mode")).toBeNull();
+  fireEvent.press(r.getByRole("tab", { name: "Today" }));
+  fireEvent.press(r.getByRole("button", { name: "Personal mode" }));
   expect(mockRouter.back).toHaveBeenCalledTimes(1);
 });
 
-test("Personal exits to the profile on a direct launch without a previous route", async () => {
+test("Personal exits to Home on a direct launch without a previous route", async () => {
   mockRouter.canGoBack.mockReturnValue(false);
   const r = render(<CoachRoute />);
-  fireEvent.press(await r.findByText("Personal"));
-  expect(mockRouter.replace).toHaveBeenCalledWith("/(tabs)/user");
+  fireEvent.press(await r.findByRole("button", { name: "Personal mode" }));
+  expect(mockRouter.replace).toHaveBeenCalledWith("/(tabs)");
+  expect(mockRouter.back).not.toHaveBeenCalled();
+});
+
+test("each Coach tab has one page heading and only Today can switch modes", async () => {
+  const r = render(<CoachRoute />);
+  await r.findByRole("header", { name: "Today" });
+  expect(r.queryByLabelText("Coach menu")).toBeNull();
+  for (const name of ["Clients", "Calendar", "Library", "Insights", "Today"]) {
+    fireEvent.press(r.getByRole("tab", { name }));
+    expect(r.getByRole("header", { name })).toBeTruthy();
+    expect(r.getAllByText(name)).toHaveLength(2); // heading and selected tab
+    expect(!!r.queryByRole("button", { name: "Personal mode" })).toBe(
+      name === "Today",
+    );
+  }
+  fireEvent.press(r.getByText("MuscleMetric"));
+  expect(r.getByRole("header", { name: "Client profile" })).toBeTruthy();
+  expect(r.queryByText("Personal mode")).toBeNull();
   expect(mockRouter.back).not.toHaveBeenCalled();
 });
 
@@ -141,6 +162,7 @@ test("a new account cannot see open Personal results while its grant check is pe
   });
   const r = render(<CoachRoute />);
   fireEvent.press(await r.findByText("MuscleMetric"));
+  fireEvent.press(r.getByText("View my own history"));
   await r.findByText("First owner's workout");
 
   let deny!: () => void;
@@ -154,7 +176,7 @@ test("a new account cannot see open Personal results while its grant check is pe
   expect(r.queryByText("First owner's workout")).toBeNull();
   expect(mockQuery.eq).toHaveBeenLastCalledWith("owner_id", "different-owner");
   await act(async () => deny());
-  expect(mockRouter.replace).toHaveBeenCalledWith("/(tabs)/user");
+  expect(mockRouter.replace).toHaveBeenCalledWith("/(tabs)");
   expect(mockRpc).toHaveBeenCalledTimes(1);
 });
 
@@ -179,10 +201,12 @@ test("removing the self client prevents restoring independent Personal history o
   }));
   const r = render(<CoachRoute />);
   fireEvent.press(await r.findByText("MuscleMetric"));
+  fireEvent.press(r.getByText("View my own history"));
   fireEvent.press(await r.findByText(workout.title));
   await r.findByText("Personal note");
   fireEvent.press(r.getByText("Clients"));
   fireEvent.press(r.getByText("MuscleMetric"));
+  fireEvent.press(r.getByText("View my own history"));
   await r.findByText(workout.title);
   mockQuery.maybeSingle.mockResolvedValueOnce({ data: { revision: 2 } });
   fireEvent.press(r.getByText("Remove client"));

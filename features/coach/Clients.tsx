@@ -1,22 +1,42 @@
+import { ClientConnection } from "./ClientConnection";
+import { AllowancePanel } from "./AllowancePanel";
+import { balance, pendingBooking } from "./allowance";
 import React from "react";
-import { Alert, View, Pressable } from "react-native";
-import { DayPlan } from "./DayPlan";
+import {
+  Alert,
+  AppState,
+  View,
+  Pressable,
+  TextInput,
+  StyleSheet,
+  useWindowDimensions,
+} from "react-native";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import {
+  ClientSections,
+  ProfileHeader,
+  NextBooking,
+  OverviewLinks,
+  nextBookingLabel,
+  pendingAssignments,
+} from "./ClientOverview";
 import {
   T,
   Line,
   Card,
   Heading,
-  PageTitle,
   Button,
   Row,
-  Tabs,
-  Input,
+  Fill,
+  Initials,
   usePalette,
   Field,
 } from "./ui";
 import { useCoach, useClient } from "./store";
 import {
   Client,
+  Slot,
+  midnight,
   Goal,
   alerts,
   uid,
@@ -24,182 +44,50 @@ import {
   nextCheckDue,
   shift,
   date,
-  midnight,
   removeClient,
 } from "./model";
 import { PersonalHistory, Trend } from "./History";
 import { SlotRow, useBooking } from "./Calendar";
 import { useAssign } from "./Library";
 const modes = ["In person", "Online", "Hybrid"];
-export function Today() {
-  const { w, open } = useCoach(),
-    p = usePalette();
-  const [now, tick] = React.useState(Date.now);
-  React.useEffect(() => {
-    const id = setInterval(() => tick(Date.now()), 30000);
-    return () => clearInterval(id);
-  }, []);
-  const queue = w.clients
-    .map((c) => ({ c, issues: alerts(c) }))
-    .filter((x) => x.issues.length)
-    .sort(
-      (a, b) =>
-        Number(b.issues.includes("Discomfort reported")) -
-        Number(a.issues.includes("Discomfort reported")),
-    );
-  const slots = w.slots
-    .filter(
-      (s) => s.client && !s.cancelled && midnight(s.when) === midnight(now),
-    )
-    .sort((a, b) => a.when - b.when);
-  const add = useNewClient(),
-    self = w.clients.find((c) => c.id === "self")!;
-  const active = w.clients.filter((c) => c.status === "Active");
-  return (
-    <>
-      <PageTitle title="Today">
-        <T muted size={15}>
-          {new Date(now).toLocaleDateString("en-GB", {
-            weekday: "short",
-            day: "numeric",
-            month: "long",
-          })}
-        </T>
-      </PageTitle>
-      <DayPlan slots={slots} now={now} />
-      <Line wrap>
-        {[
-          [active.length, "active"],
-          [slots.length, slots.length === 1 ? "session" : "sessions"],
-          [queue.length, "to review"],
-        ].map(([count, label], i) => (
-          <Pressable
-            accessibilityRole="button"
-            key={label}
-            onPress={() =>
-              open(
-                i === 1
-                  ? { screen: "Calendar" }
-                  : { screen: "Clients", id: i ? "Attention" : "Active" },
-              )
-            }
-            style={({ pressed }) => ({
-              flexGrow: 1,
-              minHeight: 44,
-              justifyContent: "center",
-              alignItems: "center",
-              opacity: pressed ? 0.6 : 1,
-            })}
-          >
-            <T color={p.green} size={15} strong>
-              {count} {label}
-            </T>
-          </Pressable>
-        ))}
-      </Line>
-      <Heading
-        title="Client setup"
-        action="+ Add client"
-        onPress={() => add()}
-      />
-      <Card>
-        {self.status !== "Former" ? (
-          <Row
-            avatar
-            title={self.name}
-            sub={
-              self.status === "Pending" || self.intakeReview
-                ? "Finish setup"
-                : !self.answers
-                  ? "Start intake or book a session"
-                  : "Personal history and coaching"
-            }
-            right="You"
-            onPress={() => open({ screen: "Client", client: "self" })}
-          />
-        ) : (
-          <Row
-            icon="people-outline"
-            title="View clients"
-            sub="Manage your roster or reactivate a former client."
-            onPress={() => open({ screen: "Clients" })}
-          />
-        )}
-      </Card>
-      {!!queue.length && (
-        <>
-          <Heading
-            title="Needs attention"
-            action="View all"
-            onPress={() => open({ screen: "Clients", id: "Attention" })}
-          />
-          <Card>
-            {queue.slice(0, 4).map(({ c, issues }) => (
-              <Row
-                key={c.id}
-                avatar
-                title={c.name}
-                sub={issues.join(" · ")}
-                warn={issues.some((a) => /Discomfort/.test(a))}
-                onPress={() =>
-                  open({
-                    screen: "Client",
-                    client: c.id,
-                    id: sectionFor(issues),
-                  })
-                }
-              />
-            ))}
-          </Card>
-        </>
-      )}
-      {!!slots.length && (
-        <>
-          <Heading
-            title="Today’s sessions"
-            action="Calendar"
-            onPress={() => open({ screen: "Calendar" })}
-          />
-          <Card>
-            {slots.map((s) => (
-              <SlotRow key={s.id} slot={s} />
-            ))}
-          </Card>
-        </>
-      )}
-    </>
-  );
-}
-function sectionFor(issues: string[]) {
+export function sectionFor(issues: string[]) {
   const first = issues[0] ?? "";
   if (/workout|Discomfort/.test(first)) return "Training";
   if (first.includes("Check")) return "Check-ins";
   return "Overview";
 }
-function useNewClient() {
+export function useNewClient() {
   const { w, edit, open, save } = useCoach();
   return (source?: Client) => {
     // Use only the library definition. A client's answers and individual
     // modifications must never enter another intake.
     const questionnaire = w.forms.find((f) => f.id === source?.intake.id);
 
+    const quick = (v: Record<string, string>) => v.setup === "Existing client";
     edit({
       title: "New client",
       hint: source
         ? "Only coaching mode and the library questionnaire carry over. Enter a new name and focus. No invitation will be sent."
-        : "Choose a questionnaire, complete it as the client, then review it as coach. This stays in your private workspace.",
+        : "Existing clients can start training now and complete intake later. No invitation will be sent.",
       fields: [
+        {
+          key: "setup",
+          label: "Setup",
+          choices: ["With intake", "Existing client"],
+          show: () => !source,
+        },
         { key: "name", label: "Full name" },
         { key: "mode", label: "Coaching", choices: modes, value: source?.mode },
-        { key: "focus", label: "Main focus" },
+        { key: "focus", label: "Main focus", show: (v) => !quick(v) },
         {
           key: "form",
           label: "Intake questionnaire",
           choices: w.forms.map((f) => f.title),
           value: questionnaire?.title,
+          show: (v) => !quick(v),
         },
       ],
-      submit: "Create intake",
+      submit: (v) => (quick(v) ? "Create client" : "Create intake"),
       save: async (v) => {
         if (
           w.clients.some((c) => c.name.toLowerCase() === v.name.toLowerCase())
@@ -208,52 +96,249 @@ function useNewClient() {
         const c = newClient(
           v.name,
           v.mode,
-          v.focus,
-          w.forms.find((f) => f.title === v.form)!,
+          quick(v) ? "" : v.focus,
+          quick(v) ? w.forms[0] : w.forms.find((f) => f.title === v.form)!,
         );
+        if (quick(v)) c.status = "Active";
         await save({ ...w, clients: [...w.clients, c] });
-        open({ screen: "Intake", client: c.id, preview: true });
+        open(
+          quick(v)
+            ? { screen: "Client", client: c.id }
+            : { screen: "Intake", client: c.id, preview: true },
+        );
       },
     });
   };
 }
+function useRosterClock() {
+  const [now, setNow] = React.useState(Date.now);
+  React.useEffect(() => {
+    const refresh = () => setNow(Date.now());
+    const timer = setInterval(refresh, 60_000);
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") refresh();
+    });
+    return () => {
+      clearInterval(timer);
+      sub?.remove();
+    };
+  }, []);
+  return now;
+}
+
+function usePin() {
+  const { run, update, busy } = useCoach();
+  return (c: Client) => {
+    if (!busy && ["Active", "Paused"].includes(c.status))
+      run(update({ ...c, pinned: !c.pinned }));
+  };
+}
+
+function RosterRow({
+  client: c,
+  next,
+  now,
+  attention,
+}: {
+  client: Client;
+  next?: Slot;
+  now: number;
+  attention: boolean;
+}) {
+  const p = usePalette(),
+    { open } = useCoach(),
+    pin = usePin();
+  const { fontScale, width } = useWindowDimensions();
+  const stacked = width / fontScale < 360;
+  const issues = alerts(c);
+  const workout = pendingAssignments(c)[0];
+  const summary =
+    issues.join(" · ") ||
+    workout?.programme ||
+    workout?.plan.title ||
+    c.focus ||
+    c.mode;
+  const canPin = ["Active", "Paused"].includes(c.status);
+  const detail =
+    c.status !== "Active" ? c.status : c.id === "self" ? "You" : c.mode;
+  const timing = next ? nextBookingLabel(next, now) : undefined;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityHint={
+        canPin
+          ? c.pinned
+            ? "Hold to unpin client"
+            : "Hold to pin client"
+          : undefined
+      }
+      onLongPress={canPin ? () => pin(c) : undefined}
+      onPress={() =>
+        open({
+          screen: "Client",
+          client: c.id,
+          id: attention ? sectionFor(issues) : undefined,
+        })
+      }
+      style={({ pressed }) => ({
+        paddingVertical: 13,
+        minHeight: 64,
+        opacity: pressed ? 0.65 : 1,
+      })}
+    >
+      <Line>
+        <Initials name={c.name} />
+        <Fill>
+          <Line>
+            <T strong>{c.name}</T>
+            {canPin && c.pinned && (
+              <Ionicons
+                name="pin"
+                color={p.green}
+                size={15}
+                accessibilityLabel="Pinned"
+              />
+            )}
+          </Line>
+          {(stacked || summary !== detail) && (
+            <T size={14} muted>
+              {summary}
+            </T>
+          )}
+          {stacked && (summary !== detail || timing) && (
+            <T size={13} color={p.green}>
+              {[summary !== detail ? detail : null, timing]
+                .filter(Boolean)
+                .join(" · ")}
+            </T>
+          )}
+        </Fill>
+        {!stacked && (
+          <View style={{ alignItems: "flex-end", maxWidth: "37%", gap: 3 }}>
+            <T strong size={13} color={p.green}>
+              {detail}
+            </T>
+            {!!timing && (
+              <T size={13} muted>
+                {timing}
+              </T>
+            )}
+          </View>
+        )}
+        <Ionicons name="chevron-forward" size={15} color={p.sub} />
+      </Line>
+    </Pressable>
+  );
+}
+
+export function AddClient() {
+  const add = useNewClient();
+  const p = usePalette();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={() => add()}
+      style={({ pressed }) => ({
+        minHeight: 44,
+        opacity: pressed ? 0.65 : 1,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 4,
+      })}
+    >
+      <Ionicons name="add" size={22} color={p.green} />
+      <T size={16} strong color={p.green}>
+        Add client
+      </T>
+    </Pressable>
+  );
+}
+
 export function Clients() {
-  const { page, w, open, remember } = useCoach(),
-    add = useNewClient();
+  const { page, w, remember } = useCoach(),
+    p = usePalette();
   const filter = page.section ?? page.id ?? "All",
     text = page.query ?? "";
   const set = (section: string) => remember({ section }),
     search = (query: string) => remember({ query });
-  const now = Date.now(),
+  const now = useRosterClock(),
     recent = shift(now, -7),
     term = text.trim().toLowerCase();
-  const booked =
-    filter === "Booked"
-      ? new Set(
-          w.slots
-            .filter((s) => !s.cancelled && s.when > now)
-            .map((s) => s.client),
-        )
-      : undefined;
-  const clients = w.clients.filter(
-    (c) =>
-      (c.name + " " + c.focus).toLowerCase().includes(term) &&
-      (filter === "Former") === (c.status === "Former") &&
-      (["All", c.mode, c.status].includes(filter) ||
+  const next = new Map<string, Slot>();
+  for (const slot of w.slots) {
+    if (!pendingBooking(slot) || slot.when + slot.minutes * 60000 <= now)
+      continue;
+    const existing = next.get(slot.client);
+    if (!existing || slot.when < existing.when) next.set(slot.client, slot);
+  }
+  const clients = w.clients
+    .filter((c) => {
+      if ((filter === "Former") !== (c.status === "Former")) return false;
+      const booking = next.get(c.id);
+      if (!(
+        ["All", c.mode, c.status].includes(filter) ||
         (filter === "Attention" && alerts(c).length) ||
-        booked?.has(c.id) ||
+        (filter === "Today" &&
+          booking &&
+          midnight(booking.when) === midnight(now)) ||
+        (filter === "Booked" && booking) ||
         (filter === "Recent" &&
-          c.sessions.some((s) => s.completed && s.completed > recent))),
-  );
+          c.sessions.some((s) => s.completed && s.completed > recent))
+      ))
+        return false;
+      const matches = (value?: string) => value?.toLowerCase().includes(term);
+      return (
+        !term ||
+        matches(c.name) ||
+        matches(c.focus) ||
+        c.goals.some((g) => matches(g.title)) ||
+        c.sessions.some((s) => matches(s.programme) || matches(s.plan.title))
+      );
+    })
+    .sort(
+      (a, b) =>
+        Number(!!b.pinned) - Number(!!a.pinned) || a.name.localeCompare(b.name),
+    );
+  const active = w.clients.filter((c) => c.status === "Active").length;
+  const empty = !w.clients.some((c) => c.status !== "Former");
   return (
     <>
-      <PageTitle title="Clients">
-        <Button title="Add client" icon="add" onPress={() => add()} />
-      </PageTitle>
-      <Input placeholder="Search name or focus" value={text} change={search} />
-      <Tabs
+      <T size={15} muted>
+        {empty && filter === "All"
+          ? "0 clients"
+          : filter === "All" && !term
+            ? active + " active " + (active === 1 ? "client" : "clients")
+            : clients.length +
+              " " +
+              (clients.length === 1 ? "match" : "matches")}
+      </T>
+      <View
+        style={{
+          backgroundColor: p.line,
+          borderRadius: 12,
+          paddingHorizontal: 11,
+        }}
+      >
+        <Line>
+          <Ionicons name="search" size={19} color={p.sub} />
+          <TextInput
+            accessibilityLabel="Search by name, focus, goal or programme"
+            placeholder="Search name or focus"
+            placeholderTextColor={p.sub}
+            selectionColor={p.green}
+            value={text}
+            onChangeText={search}
+            clearButtonMode="while-editing"
+            autoCorrect={false}
+            returnKeyType="search"
+            style={{ flex: 1, minHeight: 44, fontSize: 16, color: p.ink }}
+          />
+        </Line>
+      </View>
+      <ClientSections
         items={[
           "All",
+          ...(empty ? [] : ["Today"]),
           "Attention",
           "Active",
           "Pending",
@@ -266,49 +351,49 @@ export function Clients() {
         value={filter}
         select={set}
       />
-      <T muted size={13}>
-        {clients.length} {clients.length === 1 ? "client" : "clients"}
-      </T>
-      <Card>
-        {clients.map((c) => (
-          <Row
-            key={c.id}
-            avatar
-            title={c.name}
-            sub={alerts(c).join(" · ") || c.focus}
-            right={
-              c.id === "self" && c.status === "Active"
-                ? "You"
-                : c.status === "Active"
-                  ? c.mode
-                  : c.status
-            }
-            onPress={() =>
-              open({
-                screen: "Client",
-                client: c.id,
-                id: filter === "Attention" ? sectionFor(alerts(c)) : undefined,
-              })
-            }
-          />
-        ))}
-        {!clients.length && (
-          <>
-            <T muted>
-              {filter === "All" && !text
-                ? "Add a client to start intake or open Former to reactivate a client."
-                : "No clients match this search."}
-            </T>
-            {(filter !== "All" || text.length > 0) && (
-              <Button
-                secondary
-                title="Clear filters"
-                onPress={() => remember({ query: "", section: "All" })}
+      {clients.length > 0 ? (
+        <View
+          style={{
+            paddingHorizontal: 13,
+            borderRadius: 17,
+            backgroundColor: p.panel,
+          }}
+        >
+          {clients.map((c, i) => (
+            <View
+              key={c.id}
+              style={{
+                borderTopWidth: i ? StyleSheet.hairlineWidth : 0,
+                borderColor: p.line,
+              }}
+            >
+              <RosterRow
+                client={c}
+                next={next.get(c.id)}
+                now={now}
+                attention={filter === "Attention"}
               />
-            )}
-          </>
-        )}
-      </Card>
+            </View>
+          ))}
+        </View>
+      ) : (
+        <Card>
+          <T muted>
+            {filter === "All" && !text
+              ? "Add a client to start intake or open Former to reactivate a client."
+              : filter === "Today" && !term
+                ? "No upcoming appointments today."
+                : "No clients match this search."}
+          </T>
+          {(filter !== "All" || text.length > 0) && (
+            <Button
+              secondary
+              title="Clear filters"
+              onPress={() => remember({ query: "", section: "All" })}
+            />
+          )}
+        </Card>
+      )}
     </>
   );
 }
@@ -489,21 +574,55 @@ function Goals() {
     </>
   );
 }
+// Personal tools belong to the signed-in owner. Keep them separate from the
+// summaries shared through My Coach and never fetch the full feed by default.
+function OwnHistory({ compact = false }: { compact?: boolean }) {
+  const [visible, setVisible] = React.useState(false);
+  return (
+    <>
+      <Button
+        secondary
+        title={visible ? "Hide my own history" : "View my own history"}
+        onPress={() => setVisible(!visible)}
+      />
+      {visible && <PersonalHistory compact={compact} />}
+    </>
+  );
+}
+
 export function Detail() {
   const c = useClient(),
     { page, open, edit, update, w, run, save, busy } = useCoach(),
-    p = usePalette(),
+    pin = usePin(),
     reuse = useNewClient(),
     assign = useAssign(),
     book = useBooking();
-  const { remember } = useCoach();
+  const { remember, ownerId } = useCoach();
   const tab = page.section ?? page.id ?? "Overview",
     set = (section: string) => remember({ section }),
     self = c.id === "self",
     active = c.status === "Active";
+  const sessions = balance(w, c);
   const appointments = w.slots.filter((s) => s.client === c.id);
-  const now = Date.now();
-  const upcoming = appointments.filter((s) => !s.cancelled && s.when >= now);
+  const now = useRosterClock();
+  const upcoming = appointments
+    .filter((s) => pendingBooking(s) && s.when >= now)
+    .sort((a, b) => a.when - b.when);
+  const current = appointments.find(
+    (s) =>
+      pendingBooking(s) && s.when < now && s.when + s.minutes * 60000 > now,
+  );
+  const next = current ?? upcoming[0];
+  const unscheduled = c.sessions
+    .filter((s) => s.completed && s.live && !s.live.slotId)
+    .sort((a, b) => b.when - a.when);
+  const progress = self ? (
+    <OwnHistory compact />
+  ) : (
+    <Trend
+      times={c.sessions.flatMap((s) => (s.completed ? [s.completed] : []))}
+    />
+  );
   const remove = () =>
     Alert.alert(
       "Remove " + c.name + "?",
@@ -515,6 +634,7 @@ export function Detail() {
               ? " upcoming session."
               : " upcoming sessions.")
           : "") +
+        " Any Personal connection or invitation will end." +
         (self ? " Your Personal account and Coach access stay unchanged." : ""),
       [
         { text: "Keep client", style: "cancel" },
@@ -566,14 +686,12 @@ export function Detail() {
   }
   return (
     <>
-      <T strong size={28}>
-        {c.name}
-      </T>
-      {!!c.focus && <T muted>{c.focus}</T>}
-      <T strong size={14} color={p.green}>
-        {self ? "Your account · " : ""}
-        {c.mode} · {c.status}
-      </T>
+      <ProfileHeader
+        client={c}
+        appointments={appointments}
+        upcoming={upcoming.length}
+        select={set}
+      />
       {c.status === "Former" ? (
         <Card>
           <T strong>Former client</T>
@@ -617,13 +735,67 @@ export function Detail() {
         </>
       ) : (
         <>
-          <Tabs
-            items={["Overview", "Training", "Check-ins", "Bookings", "Notes"]}
+          <ClientSections
+            items={[
+              "Overview",
+              "Training",
+              "Progress",
+              "Check-ins",
+              "Bookings",
+              "Notes",
+            ]}
             value={tab}
             select={set}
           />
           {tab === "Overview" && (
             <>
+              {next && <NextBooking slot={next} now={now} />}
+              {active && (
+                <Line>
+                  <Fill>
+                    <Button
+                      title={current ? "Session prep" : "Start session"}
+                      icon="play"
+                      disabled={busy}
+                      onPress={() =>
+                        open(
+                          current
+                            ? { screen: "Booking", id: current.id }
+                            : { screen: "Live", client: c.id },
+                        )
+                      }
+                    />
+                  </Fill>
+                  <Fill>
+                    <Button
+                      title="Book session"
+                      icon="calendar-outline"
+                      secondary
+                      onPress={() => book(c)}
+                    />
+                  </Fill>
+                </Line>
+              )}
+              {!!c.focus && <T muted>{c.focus}</T>}
+              {active && (
+                <Row
+                  title={
+                    sessions.tracked
+                      ? sessions.remaining < 0
+                        ? -sessions.remaining + " sessions owed"
+                        : sessions.remaining + " sessions remaining"
+                      : "Sessions remaining"
+                  }
+                  sub={
+                    sessions.tracked
+                      ? sessions.reserved + " reserved · View history"
+                      : "Set up an allowance"
+                  }
+                  icon="ticket-outline"
+                  onPress={() => set("Bookings")}
+                />
+              )}
+              <OverviewLinks client={c} select={set} />
               {(!c.answers || c.intakeReview) && (
                 <Card>
                   <T strong>
@@ -639,26 +811,21 @@ export function Detail() {
                   />
                 </Card>
               )}
-              {active && (
-                <Button
-                  title="Book session"
-                  icon="calendar-outline"
-                  secondary
-                  onPress={() => book(c)}
-                />
-              )}
-              {self ? (
-                <PersonalHistory compact />
-              ) : (
-                <Trend
-                  times={c.sessions.flatMap((s) =>
-                    s.completed ? [s.completed] : [],
-                  )}
-                />
-              )}
               <Goals />
+              <Heading
+                title="Progress summary"
+                action="View progress"
+                onPress={() => set("Progress")}
+              />
+              {progress}
               <Heading title="Client settings" />
               <Card>
+                <Row
+                  title="Personal connection"
+                  icon="person-outline"
+                  sub="View invitation status and shared workouts"
+                  onPress={() => set("Training")}
+                />
                 {c.answers && !c.intakeReview && (
                   <Row
                     title="Onboarding answers"
@@ -671,6 +838,11 @@ export function Detail() {
                   icon="copy-outline"
                   sub="New client with the same coaching mode and form"
                   onPress={() => reuse(c)}
+                />
+                <Row
+                  title={c.pinned ? "Unpin client" : "Pin client"}
+                  icon={c.pinned ? "pin" : "pin-outline"}
+                  onPress={() => pin(c)}
                 />
                 <Row
                   title="Manage client"
@@ -717,6 +889,12 @@ export function Detail() {
               />
             </>
           )}
+          {tab === "Progress" && (
+            <>
+              {progress}
+              <Goals />
+            </>
+          )}
           {tab === "Training" && (
             <>
               {active &&
@@ -733,6 +911,13 @@ export function Detail() {
                     onPress={() => open({ screen: "Library" })}
                   />
                 ))}
+              {ownerId && (
+                <ClientConnection
+                  key={c.id}
+                  ownerId={ownerId}
+                  clientId={c.id}
+                />
+              )}
               <Heading title="Coach workouts" />
               {!c.sessions.length && (
                 <T muted>
@@ -769,7 +954,7 @@ export function Detail() {
                     />
                   </Card>
                 ))}
-              {self && <PersonalHistory />}
+              {self && <OwnHistory />}
             </>
           )}
           {tab === "Notes" && (
@@ -840,8 +1025,25 @@ export function Detail() {
           )}
           {tab === "Bookings" && (
             <>
+              <AllowancePanel client={c} />
               {active && (
                 <Button title="Book session" onPress={() => book(c)} />
+              )}
+              {!!unscheduled.length && (
+                <>
+                  <Heading title="Unscheduled sessions" />
+                  {unscheduled.map((s) => (
+                    <Row
+                      key={s.id}
+                      title={s.plan.title}
+                      sub={date(s.when, true) + " · Attended"}
+                      onPress={() =>
+                        open({ screen: "Workout", id: s.id, client: c.id })
+                      }
+                    />
+                  ))}
+                  <Heading title="Appointments" />
+                </>
               )}
               {!appointments.length && <T muted>No sessions booked yet.</T>}
               {appointments

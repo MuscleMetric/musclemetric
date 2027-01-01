@@ -1,15 +1,15 @@
-import React, { useEffect, useState, createContext, useContext } from "react";
-import { useRouter } from "expo-router";
+import { createContext, useContext } from "react";
 import { supabase } from "@/lib/supabase";
-import { useAuth } from "@/lib/authContext";
 import { validateWorkspace } from "./validate";
 import { createWorkspace } from "./workspace";
 import { Workspace, Client, uid } from "./model";
-import { Button, Dialog } from "./ui";
+import type { Dialog } from "./ui";
 
 export type Page = {
   screen:
+    | "Insights"
     | "Today"
+    | "Live"
     | "Clients"
     | "Calendar"
     | "Library"
@@ -29,6 +29,8 @@ export type Page = {
   query?: string;
 };
 export type Store = {
+  ownerId?: string;
+  liveSlotId?: string;
   w: Workspace;
   page: Page;
   open: (page: Page) => void;
@@ -51,40 +53,6 @@ export function useClient() {
   return w.clients.find((c) => c.id === page.client)!;
 }
 
-export function CoachSwitch() {
-  const { session } = useAuth(),
-    id = session?.user.id,
-    router = useRouter();
-  const [allowed, set] = useState<string>();
-  useEffect(() => {
-    let active = true;
-    set(undefined);
-    if (id)
-      void supabase
-        .from("coach_workspaces")
-        .select("owner_id")
-        .eq("owner_id", id)
-        .maybeSingle()
-        .then(
-          ({ data, error }) => {
-            if (active && !error) set(data?.owner_id);
-          },
-          () => {
-            if (active) set(undefined);
-          },
-        );
-    return () => {
-      active = false;
-    };
-  }, [id]);
-  return id && allowed === id ? (
-    <Button
-      icon="swap-horizontal"
-      title="Switch to Coach"
-      onPress={() => router.push("/coach")}
-    />
-  ) : null;
-}
 export type Snapshot = { workspace: Workspace; revision: number };
 export async function loadWorkspace(id: string): Promise<Snapshot | null> {
   const { data, error } = await supabase
@@ -99,8 +67,21 @@ export async function loadWorkspace(id: string): Promise<Snapshot | null> {
     data.workspace &&
     !Array.isArray(data.workspace) &&
     !Object.keys(data.workspace).length
-  )
-    return persist(id, data.revision, createWorkspace());
+  ) {
+    // Only initialise an explicitly granted, empty workspace. Profile edits
+    // must never rename an existing client or grant access to Coach.
+    const { data: profile, error: profileError } = await supabase
+      .from("profiles")
+      .select("name,username")
+      .eq("id", id)
+      .maybeSingle();
+    const name = profile?.name?.trim() || profile?.username?.trim();
+    if (profileError || !name)
+      throw Error(
+        "Unable to load your profile. Check your Personal profile and retry.",
+      );
+    return persist(id, data.revision, createWorkspace(name));
+  }
   if (data.workspace?.version !== 2)
     throw Error("Update MuscleMetric to open this workspace.");
   validateWorkspace(data.workspace);

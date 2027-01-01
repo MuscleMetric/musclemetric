@@ -11,6 +11,7 @@ const mockRouter = {
   replace: jest.fn(),
 };
 let mockUser: string | undefined;
+let clientId: string;
 const mockQuery = {
   select: jest.fn(),
   eq: jest.fn(),
@@ -18,7 +19,11 @@ const mockQuery = {
   maybeSingle: jest.fn(),
 };
 const mockRpc = jest.fn();
-jest.mock("expo-router", () => ({ useRouter: () => mockRouter }));
+jest.mock("expo-router", () => ({
+  useRouter: () => mockRouter,
+  useFocusEffect: (effect: React.EffectCallback) =>
+    jest.requireActual("react").useEffect(effect, [effect]),
+}));
 jest.mock("@/lib/authContext", () => ({
   useAuth: () => ({ session: mockUser ? { user: { id: mockUser } } : null }),
 }));
@@ -36,17 +41,21 @@ jest.mock("expo-linear-gradient", () => ({
   LinearGradient: jest.requireActual("react-native").View,
 }));
 jest.mock("react-native-safe-area-context", () => ({
+  SafeAreaProvider: jest.requireActual("react-native").View,
   SafeAreaView: jest.requireActual("react-native").View,
 }));
 jest.mock("@react-native-community/datetimepicker", () => () => null);
 
 beforeEach(() => {
   mockUser = "owner";
+  mockRpc.mockResolvedValue({ data: null });
   mockQuery.select.mockReturnThis();
   mockQuery.eq.mockReturnThis();
   mockQuery.update.mockReturnThis();
+  const workspace = seed();
+  clientId = workspace.clients[1].id;
   mockQuery.maybeSingle.mockResolvedValue({
-    data: { revision: 7, workspace: seed() },
+    data: { revision: 7, workspace },
   });
 });
 
@@ -90,7 +99,9 @@ test("signing out removes an open private note without persisting it", async () 
   r.rerender(<Coach />);
   expect(r.queryByDisplayValue("Unsaved private text")).toBeNull();
   expect(mockQuery.update).not.toHaveBeenCalled();
-  expect(mockRpc).not.toHaveBeenCalled();
+  expect(mockRpc.mock.calls).toEqual([
+    ["coach_client_connection_v1", { p_user_id: "owner", p_client_id: clientId }],
+  ]);
 });
 
 test("a double tap on the same client needs just one back action", async () => {
@@ -103,7 +114,24 @@ test("a double tap on the same client needs just one back action", async () => {
   fireEvent.press(r.getByLabelText("Back"));
   expect(r.queryByLabelText("Back")).toBeNull();
   expect(r.getByText("MuscleMetric")).toBeTruthy();
-  expect(mockRpc).not.toHaveBeenCalled();
+  expect(mockRpc.mock.calls).toEqual([
+    ["coach_client_connection_v1", { p_user_id: "owner", p_client_id: clientId }],
+  ]);
+});
+
+test("self uses the same pending connection without fetching the owner's full history", async () => {
+  mockRpc.mockResolvedValueOnce({ data: { status: "pending", workouts: [] } });
+  const r = render(<Coach />);
+  fireEvent.press(await r.findByText("MuscleMetric"));
+  fireEvent.press(r.getByText("Personal connection"));
+  expect(await r.findByText("Invitation pending")).toBeTruthy();
+  expect(
+    r.getByText(/Today, tap Personal mode, then open My Coach/),
+  ).toBeTruthy();
+  expect(mockRpc.mock.calls).toEqual([
+    ["coach_client_connection_v1", { p_user_id: "owner", p_client_id: "self" }],
+  ]);
+  expect(mockQuery.update).not.toHaveBeenCalled();
 });
 
 function page(start: number) {
@@ -128,6 +156,8 @@ test("Personal totals include every session within 28 days and stop paging beyon
     .mockResolvedValueOnce({ data: { items: page(50) } });
   const r = render(<Coach />);
   fireEvent.press(await r.findByText("MuscleMetric"));
+  expect(mockRpc).not.toHaveBeenCalled();
+  fireEvent.press(r.getByText("View my own history"));
   await waitFor(() => expect(mockRpc).toHaveBeenCalledTimes(2));
   expect(mockRpc).toHaveBeenNthCalledWith(
     2,

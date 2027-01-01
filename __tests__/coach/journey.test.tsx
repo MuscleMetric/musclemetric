@@ -21,14 +21,18 @@ let mockSaved: Workspace;
 let mockOffline = false;
 let mockTheme = "light";
 const mockHistory = jest.fn();
-jest.mock("expo-router", () => ({ useRouter: () => mockRouter }));
+jest.mock("expo-router", () => ({
+  useRouter: () => mockRouter,
+  useFocusEffect: (effect: React.EffectCallback) =>
+    jest.requireActual("react").useEffect(effect, [effect]),
+}));
 jest.mock("@/lib/authContext", () => ({
   useAuth: () => ({ session: { user: { id: "owner" } } }),
 }));
 jest.mock("@/lib/useAppTheme", () => ({
   useAppTheme: () => ({ scheme: mockTheme }),
 }));
-jest.mock("@/lib/supabase", () => ({ supabase: {} }));
+jest.mock("@/lib/supabase", () => ({ supabase: { rpc: async () => ({ data: null }) } }));
 jest.mock("@/features/coach/store", () => ({
   ...jest.requireActual("@/features/coach/store"),
   loadWorkspace: async () => ({ workspace: mockSaved, revision: 1 }),
@@ -63,6 +67,7 @@ jest.mock("expo-linear-gradient", () => ({
   LinearGradient: require("react-native").View,
 }));
 jest.mock("react-native-safe-area-context", () => ({
+  SafeAreaProvider: jest.requireActual("react-native").View,
   SafeAreaView: require("react-native").View,
 }));
 jest.mock("@react-native-community/datetimepicker", () => () => null);
@@ -115,13 +120,17 @@ test.each(["light", "dark"])(
     fireEvent.press(await next.findByText("Discomfort reported"));
     fireEvent.press(next.getByText("Notes"));
     expect(next.getByText(/Review next week/)).toBeTruthy();
-    fireEvent.press(next.getByText("Personal"));
+    expect(next.queryByText("Personal mode")).toBeNull();
+    fireEvent.press(next.getByRole("tab", { name: "Today" }));
+    fireEvent.press(next.getByRole("button", { name: "Personal mode" }));
     expect(mockRouter.back).toHaveBeenCalled();
   },
 );
 test("links a personal result only to the self assignment, keeping the prescription intact", async () => {
   const r = render(<Coach />);
   fireEvent.press(await r.findByText("MuscleMetric"));
+  expect(mockHistory).not.toHaveBeenCalled();
+  fireEvent.press(r.getByText("View my own history"));
   expect(r.getByText("My own session")).toBeTruthy();
   fireEvent.press(r.getByText("Training"));
   fireEvent.press(r.getByText("Assign workout"));

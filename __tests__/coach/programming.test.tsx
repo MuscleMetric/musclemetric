@@ -19,6 +19,7 @@ jest.mock("expo-linear-gradient", () => ({
   LinearGradient: jest.requireActual<typeof import("react-native")>("react-native").View,
 }));
 jest.mock("react-native-safe-area-context", () => ({
+  SafeAreaProvider: jest.requireActual("react-native").View,
   SafeAreaView: jest.requireActual<typeof import("react-native")>("react-native").View,
 }));
 jest.mock("@react-native-community/datetimepicker", () => () => null);
