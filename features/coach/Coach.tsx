@@ -42,6 +42,7 @@ import { Today, Insights } from "./Today";
 import { Clock, Live } from "./Live";
 import { useCoachActivity } from "./useCoachActivity";
 import { useDraft } from "./liveDraft";
+import { validateWorkspace } from "./validate";
 import { alreadySaved, checkDraft, startDraft } from "./liveModel";
 import { loadLiveDraftForUser } from "@/app/features/workouts/live/persist/local";
 import { isLiveDraftCompleted } from "@/lib/workoutSaveIdentity";
@@ -328,6 +329,13 @@ function Workspace({ id }: { id: string }) {
           "Finish or discard the live session before changing its client, appointment or workout.",
         );
       }
+    }
+    try {
+      validateWorkspace(next);
+    } catch {
+      throw Error(
+        "This change would leave your Coach data incomplete, so it wasn’t saved.",
+      );
     }
     lock.current = true;
     wait(true);

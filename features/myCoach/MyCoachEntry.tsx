@@ -6,12 +6,12 @@ import { useAppTheme } from "@/lib/useAppTheme";
 import { useMyCoach } from "./connection";
 
 export function MyCoachEntry({ home = false }: { home?: boolean }) {
-  const { data, loading, error } = useMyCoach();
+  const { data, known, loading, error } = useMyCoach();
   const { colors, layout, typography } = useAppTheme();
   const router = useRouter();
   // Keep the private beta out of unrelated accounts. Profile provides a
   // recovery path when the server cannot confirm the relationship.
-  if (loading || (!data && (home || !error))) return null;
+  if (!data && (loading || home || !error || !known)) return null;
   const pending = data?.status === "pending";
   return (
     <Pressable

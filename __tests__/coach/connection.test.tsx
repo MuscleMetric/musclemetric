@@ -8,6 +8,13 @@ import { ClientConnection } from "@/features/coach/ClientConnection";
 let mockUser: string | null;
 const mockRpc = jest.fn();
 const mockPush = jest.fn();
+const mockStore = new Map<string, string>();
+// Plain functions, so restoreAllMocks cannot strip their behaviour.
+jest.mock("@react-native-async-storage/async-storage", () => ({
+  getItem: async (key: string) => mockStore.get(key) ?? null,
+  setItem: async (key: string, value: string) => void mockStore.set(key, value),
+  removeItem: async (key: string) => void mockStore.delete(key),
+}));
 jest.mock("@/lib/authContext", () => ({
   useAuth: () => ({ session: mockUser && { user: { id: mockUser } } }),
 }));
@@ -42,6 +49,7 @@ const invite = {
   assignments: [],
 };
 beforeEach(() => {
+  mockStore.clear();
   mockUser = "recipient";
 });
 afterEach(() => {
@@ -217,4 +225,24 @@ test("foreground revalidation keeps the recipient’s unsaved sharing choice", a
   await act(async () => finish({ data: connected }));
   expect(r.getByLabelText("Share cardio summaries")).toHaveProp("value", false);
   expect(r.getByText("Save sharing")).toBeTruthy();
+});
+
+test("connection errors stay hidden from accounts that never had a coach", async () => {
+  mockRpc.mockResolvedValue({ error: Error("offline") });
+  const r = render(<MyCoachEntry />);
+  await act(async () => {});
+  expect(r.queryByText("My Coach")).toBeNull();
+});
+
+test("a known connection shows the error and stays visible while refreshing", async () => {
+  const events = jest.spyOn(AppState, "addEventListener");
+  mockRpc.mockResolvedValueOnce({ data: invite });
+  const r = render(<MyCoachEntry />);
+  await r.findByText("Review invitation");
+  let finish!: (value: unknown) => void;
+  mockRpc.mockReturnValueOnce(new Promise((done) => (finish = done)));
+  act(() => events.mock.calls.find(([name]) => name === "change")![1]("active"));
+  expect(r.getByText("My Coach")).toBeTruthy();
+  await act(async () => finish({ error: Error("offline") }));
+  expect(r.getByText("Check connection")).toBeTruthy();
 });

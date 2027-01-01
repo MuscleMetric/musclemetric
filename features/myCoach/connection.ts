@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useFocusEffect } from "expo-router";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { AppState } from "react-native";
 import { useAuth } from "@/lib/authContext";
 import { supabase } from "@/lib/supabase";
@@ -39,6 +40,21 @@ export function useMyCoach() {
   const request = useRef(0);
   const writing = useRef(false);
   const focused = useRef(false);
+  // Whether this account has had a connection on this device.
+  const [known, setKnown] = useState(false);
+  const answered = useRef(false);
+  const knownKey = "myCoach:known:v1:" + userId;
+
+  useEffect(() => {
+    if (!userId) return;
+    void AsyncStorage.getItem(knownKey).then(
+      (value) => {
+        // A server answer is newer than the cached one.
+        if (!answered.current && value) setKnown(true);
+      },
+      () => {},
+    );
+  }, [userId, knownKey]);
 
   const refresh = useCallback(async () => {
     if (!userId || writing.current || !focused.current) return;
@@ -48,7 +64,16 @@ export function useMyCoach() {
     try {
       const result = await supabase.rpc("my_coach_v1", { p_user_id: userId });
       if (result.error) throw result.error;
-      if (request.current === token) setData(result.data);
+      if (request.current === token) {
+        setData(result.data);
+        answered.current = true;
+        setKnown(!!result.data);
+        void (
+          result.data
+            ? AsyncStorage.setItem(knownKey, "1")
+            : AsyncStorage.removeItem(knownKey)
+        )?.catch(() => {});
+      }
     } catch {
       if (request.current === token) {
         // Leave a same-account editor mounted across a network interruption.
@@ -57,7 +82,7 @@ export function useMyCoach() {
     } finally {
       if (request.current === token) setLoading(false);
     }
-  }, [userId]);
+  }, [userId, knownKey]);
 
   useFocusEffect(
     useCallback(() => {
@@ -111,5 +136,5 @@ export function useMyCoach() {
     return true;
   }
 
-  return { data, loading, saving, error, refresh, submit };
+  return { data, known, loading, saving, error, refresh, submit };
 }

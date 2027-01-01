@@ -62,6 +62,7 @@ function show(
 ) {
   jest.mocked(useMyCoach).mockReturnValue({
     data,
+    known: !!data,
     refresh,
     submit,
     loading: false,
@@ -207,4 +208,17 @@ test("outstanding assignments do not hide the next booked appointment", () => {
   fireEvent.press(screen.getByText("Show more (1)"));
   expect(screen.getByText("Strength session")).toBeTruthy();
   expect(submit).not.toHaveBeenCalled();
+});
+
+test("an old overdue assignment never displaces the next one", () => {
+  show({
+    ...active,
+    assignments: [
+      { when: Date.UTC(2020, 0, 1), title: "Old overdue" },
+      { when: Date.UTC(2099, 7, 4), title: "Upper body" },
+    ],
+  });
+  const screen = render(<MyCoach />);
+  expect(screen.getByText("Upper body")).toBeTruthy();
+  expect(screen.queryByText("Old overdue")).toBeNull();
 });

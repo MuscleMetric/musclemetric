@@ -110,10 +110,16 @@ function Schedule({
   }));
   const items = [...visits, ...tasks].sort((a, b) => a.when - b.when);
   // Older assignments shouldn't push the next appointment out of sight.
+  const today = new Date().setHours(0, 0, 0, 0);
+  const upcoming = items.filter((item) => item.when >= today);
+  const nextTask =
+    tasks.find((task) => task.when >= today) ?? tasks[tasks.length - 1];
   const preview =
-    visits.length && tasks.length
-      ? [visits[0], tasks[0]].sort((a, b) => a.when - b.when)
-      : items.slice(0, 2);
+    visits.length && nextTask
+      ? [visits[0], nextTask].sort((a, b) => a.when - b.when)
+      : upcoming.length
+        ? upcoming.slice(0, 2)
+        : items.slice(-2);
 
   return (
     <Card style={styles.group}>
@@ -151,10 +157,10 @@ function Schedule({
           </Text>
         </View>
       ))}
-      {items.length > 2 && (
+      {items.length > preview.length && (
         <Action
           title={
-            expanded ? "Show less" : "Show more (" + (items.length - 2) + ")"
+            expanded ? "Show less" : "Show more (" + (items.length - preview.length) + ")"
           }
           onPress={() => setExpanded(!expanded)}
         />

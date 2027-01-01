@@ -3,6 +3,9 @@ import { render } from "@testing-library/react-native";
 import RootLayout from "@/app/_layout";
 
 let mockPath = "/user";
+jest.mock("@react-native-async-storage/async-storage", () =>
+  require("@react-native-async-storage/async-storage/jest/async-storage-mock"),
+);
 jest.mock("expo-router", () => ({
   Stack: Object.assign(() => null, { Screen: () => null }),
   usePathname: () => mockPath,
