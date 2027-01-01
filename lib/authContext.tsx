@@ -12,6 +12,7 @@ import React, {
 import type { Session } from "@supabase/supabase-js";
 import { AppState } from "react-native";
 
+import { clearCoachActivity } from "@/features/coach/useCoachActivity";
 import { supabase } from "./supabase";
 import { syncPendingWorkouts } from "./pendingWorkoutSync";
 
@@ -280,8 +281,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     void load();
 
     const { data: listener } = supabase.auth.onAuthStateChange(
-      async (_event, sess) => {
+      async (event, sess) => {
         if (!mounted) return;
+        if (event === "SIGNED_OUT") void clearCoachActivity();
 
         setSession(sess ?? null);
         setLoading(false);

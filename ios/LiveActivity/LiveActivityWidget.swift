@@ -48,7 +48,14 @@ struct LiveActivityAttributes: ActivityAttributes {
 struct LiveActivityWidget: Widget {
   var body: some WidgetConfiguration {
     ActivityConfiguration(for: LiveActivityAttributes.self) { context in
-      if context.attributes.deepLinkUrl == "features/cardio/outdoor-run" || context.attributes.deepLinkUrl == "features/workouts/live?outdoor=1" {
+      if context.attributes.deepLinkUrl == "coach" {
+        CoachActivityView(state: context.state)
+          .padding(.horizontal, 16)
+          .padding(.vertical, 12)
+          .activityBackgroundTint(Color(uiColor: .systemBackground))
+          .activitySystemActionForegroundColor(Color(uiColor: .label))
+          .widgetURL(URL(string: "musclemetric://coach"))
+      } else if context.attributes.deepLinkUrl == "features/cardio/outdoor-run" || context.attributes.deepLinkUrl == "features/workouts/live?outdoor=1" {
         RunActivityView(state: context.state)
           .padding(.horizontal, 16)
           .padding(.vertical, 12)
@@ -65,6 +72,22 @@ struct LiveActivityWidget: Widget {
           .applyWidgetURL(from: context.attributes.deepLinkUrl)
       }
     } dynamicIsland: { context in
+      if context.attributes.deepLinkUrl == "coach" {
+        return DynamicIsland {
+          DynamicIslandExpandedRegion(.bottom) {
+            CoachActivityView(state: context.state)
+              .environment(\.colorScheme, .dark)
+          }
+        } compactLeading: {
+          CoachSymbol()
+        } compactTrailing: {
+          CoachTimer(origin: context.state.timerEndDateInMilliseconds)
+            .font(.caption.bold())
+            .frame(maxWidth: 56)
+        } minimal: {
+          CoachSymbol()
+        }.widgetURL(URL(string: "musclemetric://coach"))
+      }
       if context.attributes.deepLinkUrl == "features/cardio/outdoor-run" || context.attributes.deepLinkUrl == "features/workouts/live?outdoor=1" {
         return DynamicIsland {
           DynamicIslandExpandedRegion(.bottom) {
@@ -259,5 +282,64 @@ private struct RunActivityView: View {
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .accessibilityElement(children: .combine)
+  }
+}
+
+private struct CoachSymbol: View {
+  var body: some View {
+    Image(systemName: "figure.strengthtraining.traditional")
+      .foregroundStyle(Color(hex: "#66EBA8"))
+      .accessibilityLabel("Coach")
+  }
+}
+
+private struct CoachTimer: View {
+  let origin: Double?
+
+  var body: some View {
+    if let origin {
+      Text(Date(timeIntervalSince1970: origin / 1000), style: .timer)
+        .monospacedDigit()
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+        .multilineTextAlignment(.trailing)
+        .accessibilityLabel("Session time")
+    }
+  }
+}
+
+private struct CoachActivityView: View {
+  let state: LiveActivityAttributes.ContentState
+  @Environment(\.colorScheme) private var scheme
+
+  var body: some View {
+    let lines = (state.subtitle ?? "").components(separatedBy: "\n")
+    let green = Color(hex: scheme == .dark ? "#66EBA8" : "#006E43")
+    VStack(alignment: .leading, spacing: 5) {
+      HStack(spacing: 8) {
+        Label(state.title, systemImage: "figure.strengthtraining.traditional")
+          .font(.headline)
+          .lineLimit(1)
+          .foregroundStyle(green)
+          .privacySensitive()
+        Spacer(minLength: 0)
+        CoachTimer(origin: state.timerEndDateInMilliseconds)
+          .font(.title2.bold())
+          .frame(width: 102)
+      }
+      if let exercise = lines.first {
+        Text(exercise)
+          .font(.title3.weight(.semibold))
+          .lineLimit(2)
+          .privacySensitive()
+      }
+      if lines.count > 1 {
+        Text(lines[1])
+          .font(.subheadline)
+          .foregroundStyle(.secondary)
+          .lineLimit(1)
+      }
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
   }
 }

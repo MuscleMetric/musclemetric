@@ -1,3 +1,4 @@
+import { MyCoachEntry } from "@/features/myCoach/MyCoachEntry";
 import React, { useMemo, useCallback } from "react";
 import { FlatList, View, StyleSheet, ListRenderItem } from "react-native";
 import { useAppTheme } from "../../../../lib/useAppTheme";
@@ -107,6 +108,7 @@ export function HomeExperiencedNoPlan({
           <View style={styles.quoteWrap}>
             <QuoteHeader quote={dailyQuote} />
           </View>
+          <MyCoachEntry key={userId} home />
         </View>
       }
       renderItem={renderItem}

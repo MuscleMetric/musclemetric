@@ -3,6 +3,7 @@ import { pruneDeviceRoutes, subscribeRuns } from "@/features/cardio/runStore";
 import { retryRunUploads } from "@/features/cardio/syncRun";
 import { reconcileRecorder } from "@/features/cardio/recorder";
 import { useEffect } from "react";
+import { clearCoachActivity } from "@/features/coach/useCoachActivity";
 import {
   Stack,
   useRouter,
@@ -42,6 +43,11 @@ Notifications.setNotificationHandler({
 export default function RootLayout() {
   const scheme = useColorScheme();
   const theme = scheme === "dark" ? DarkTheme : LightTheme;
+
+  // Retire a Coach activity left behind by an interrupted app process.
+  useEffect(() => {
+    void clearCoachActivity();
+  }, []);
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
@@ -195,8 +201,12 @@ function RootNavigator() {
           />
         </Stack>
 
-        <ResumeWorkoutGate />
-        <ActiveWorkoutBar />
+        {pathname !== "/coach" && (
+          <>
+            <ResumeWorkoutGate />
+            <ActiveWorkoutBar />
+          </>
+        )}
 
         {showSplash ? (
           <View style={StyleSheet.absoluteFill} pointerEvents="auto">

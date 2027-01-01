@@ -1,3 +1,4 @@
+import { MyCoachEntry } from "@/features/myCoach/MyCoachEntry";
 import React, { useMemo } from "react";
 import { FlatList, View, StyleSheet } from "react-native";
 import { useAppTheme } from "../../../../lib/useAppTheme";
@@ -49,6 +50,7 @@ export function HomeNewUser({
           <View style={styles.quoteWrap}>
             <QuoteHeader quote={dailyQuote} />
           </View>
+          <MyCoachEntry key={userId} home />
 
           <View style={styles.block}>
             <NewUserProgressCard
