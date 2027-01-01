@@ -6,11 +6,11 @@
     "ios": {
       "userInterfaceStyle": "automatic",
       "bundleIdentifier": "com.musclemetric.app",
-      "buildNumber": "48",
+      "buildNumber": "49",
       "usesAppleSignIn": true,
       "supportsTablet": false
     },
-    "version": "1.1.0",
+    "version": "1.1.1",
     "newArchEnabled": true,
     "experiments": {
       "typedRoutes": false,
