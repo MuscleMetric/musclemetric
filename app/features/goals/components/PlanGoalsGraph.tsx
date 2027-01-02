@@ -44,6 +44,7 @@ type ExerciseWorkout = {
 };
 
 type ActualMetricPoint = {
+  score: number;
   x: Date;
   metrics: Partial<Record<GoalMetric, number>>;
   workoutTitle: string | null;
@@ -134,13 +135,9 @@ function goalValue(goal: GoalRow, side: "start" | "target", metric: GoalMetric) 
 }
 
 function formatMetric(metric: GoalMetric, value: number) {
-  if (metric === "weight") return roundToNearest(value, 2.5).toString();
+  if (metric === "weight") return String(value);
   if (metric === "distance") return Number(value.toFixed(2)).toString();
   return Math.round(value).toString();
-}
-
-function roundToNearest(value: number, step: number) {
-  return Math.round(value / step) * step;
 }
 
 function expectedMetricValue(
@@ -154,20 +151,6 @@ function expectedMetricValue(
   if (!positive(start) || !positive(target)) return null;
 
   return start! + (target! - start!) * progress;
-}
-
-function progressForMetric(goal: GoalRow, metric: GoalMetric, actual: number) {
-  const start = goalValue(goal, "start", metric);
-  const target = goalValue(goal, "target", metric);
-
-  if (!positive(start) || !positive(target) || !positive(actual)) return null;
-  if (start === target) return 100;
-
-  if (metric === "time" && target! < start!) {
-    return ((start! - actual) / (start! - target!)) * 100;
-  }
-
-  return ((actual - start!) / (target! - start!)) * 100;
 }
 
 function expectedLabel(goal: GoalRow, progress: number) {
@@ -198,59 +181,6 @@ function actualLabel(goal: GoalRow, metrics: Partial<Record<GoalMetric, number>>
     .join(" • ");
 }
 
-function actualProgressScore(
-  goal: GoalRow,
-  metrics: Partial<Record<GoalMetric, number>>,
-) {
-  const scores = goal.metrics
-    .map((metric) => {
-      const value = metrics[metric];
-      if (!positive(value)) return null;
-      return progressForMetric(goal, metric, value!);
-    })
-    .filter((v): v is number => typeof v === "number" && Number.isFinite(v));
-
-  if (!scores.length) return null;
-
-  const avg = scores.reduce((sum, n) => sum + n, 0) / scores.length;
-  return Math.max(0, Math.min(120, avg));
-}
-
-function getBestMetricValuesFromSets(
-  sets: any[],
-  goal: GoalRow,
-): Partial<Record<GoalMetric, number>> {
-  const out: Partial<Record<GoalMetric, number>> = {};
-
-  if (goal.metrics.includes("weight")) {
-    const vals = sets.map((s) => Number(s.weight ?? 0)).filter((n) => n > 0);
-    if (vals.length) out.weight = Math.max(...vals);
-  }
-
-  if (goal.metrics.includes("reps")) {
-    const vals = sets.map((s) => Number(s.reps ?? 0)).filter((n) => n > 0);
-    if (vals.length) out.reps = Math.max(...vals);
-  }
-
-  if (goal.metrics.includes("distance")) {
-    const total = sets.reduce(
-      (sum, s) => sum + Number(s.distance ?? 0),
-      0,
-    );
-    if (total > 0) out.distance = total;
-  }
-
-  if (goal.metrics.includes("time")) {
-    const total = sets.reduce(
-      (sum, s) => sum + Number(s.time_seconds ?? 0),
-      0,
-    );
-    if (total > 0) out.time = total;
-  }
-
-  return out;
-}
-
 export default function PlanGoalsGraph({
   plan,
   goal,
@@ -265,6 +195,7 @@ export default function PlanGoalsGraph({
   const [loading, setLoading] = useState(true);
   const [planWorkouts, setPlanWorkouts] = useState<PlanWorkout[]>([]);
   const [exerciseWorkouts, setExerciseWorkouts] = useState<ExerciseWorkout[]>([]);
+  const [actualFailed, setActualFailed] = useState(false);
   const [actualRaw, setActualRaw] = useState<ActualMetricPoint[]>([]);
 
   useEffect(() => {
@@ -369,66 +300,21 @@ export default function PlanGoalsGraph({
         return;
       }
 
-      const workoutIds = exerciseWorkouts.map((w) => w.workout_id);
-
+      setActualRaw([]);
+      setActualFailed(false);
       try {
         const { data, error } = await supabase
-          .from("workout_history")
-          .select(
-            `
-            id,
-            workout_id,
-            completed_at,
-            workout_exercise_history!inner(
-              id,
-              exercise_id,
-              workout_set_history (
-                reps,
-                weight,
-                time_seconds,
-                distance
-              )
-            )
-          `,
-          )
-          .eq("user_id", userId)
-          .in("workout_id", workoutIds)
-          .gte("completed_at", plan.start_date)
-          .lte("completed_at", plan.end_date)
+          .rpc("plan_goal_results", { p_goal_id: goal.id })
           .order("completed_at", { ascending: true });
-
         if (error) throw error;
-
-        const exId = goal.exercises.id;
-        const pts: ActualMetricPoint[] = [];
-
-        (data ?? []).forEach((row: any) => {
-          const histories = row.workout_exercise_history ?? [];
-          const matching = histories.filter((h: any) => h.exercise_id === exId);
-
-          if (!matching.length) return;
-
-          const sets = matching.flatMap(
-            (h: any) => h.workout_set_history ?? [],
-          );
-
-          if (!sets.length) return;
-
-          const workout = planWorkouts.find(
-            (pw) => pw.workout_id === row.workout_id,
-          );
-
-          pts.push({
-            x: new Date(row.completed_at),
-            metrics: getBestMetricValuesFromSets(sets, goal),
-            workoutTitle: workout?.title ?? null,
-          });
-        });
-
-        if (alive) setActualRaw(pts);
-      } catch (e) {
-        console.warn("actual goal line load error:", e);
-        if (alive) setActualRaw([]);
+        if (alive) setActualRaw((data ?? []).map((row: any) => ({
+          x: new Date(row.completed_at),
+          metrics: row.metrics,
+          score: Number(row.progress_pct),
+          workoutTitle: planWorkouts.find(w => w.workout_id === row.workout_id)?.title ?? null,
+        })));
+      } catch {
+        if (alive) setActualFailed(true);
       }
     }
 
@@ -458,6 +344,7 @@ export default function PlanGoalsGraph({
 
     const startDate = new Date(plan.start_date);
     const endDate = new Date(plan.end_date);
+    if (+endDate === +startDate) endDate.setUTCDate(endDate.getUTCDate() + 1);
     const totalMs = endDate.getTime() - startDate.getTime();
 
     if (isNaN(startDate.getTime()) || isNaN(endDate.getTime()) || totalMs <= 0) {
@@ -499,7 +386,7 @@ export default function PlanGoalsGraph({
 
     const allActual: GraphPoint[] = actualRaw
       .map((p) => {
-        const score = actualProgressScore(goal, p.metrics);
+        const score = p.score;
         if (score == null) return null;
 
         return {
@@ -577,6 +464,10 @@ export default function PlanGoalsGraph({
         <ActivityIndicator color={colors.primary} />
       </View>
     );
+  }
+
+  if (actualFailed) {
+    return <Text accessibilityRole="alert" style={{ color: colors.text }}>Could not load goal history. Reopen Goals to retry.</Text>;
   }
 
   if (!graph) {

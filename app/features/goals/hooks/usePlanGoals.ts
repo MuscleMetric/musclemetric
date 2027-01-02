@@ -139,29 +139,23 @@ export function usePlanGoals(userId?: string | null) {
         setLoading(true);
         setError(null);
 
-        let { data: activePlan, error: apErr } = await supabase
-          .from("plans")
-          .select("id, title, start_date, end_date, is_completed")
-          .eq("user_id", userId)
-          .eq("is_completed", false)
-          .order("start_date", { ascending: false })
-          .limit(1)
+        const { data: profile, error: profileError } = await supabase
+          .from("profiles")
+          .select("active_plan_id")
+          .eq("id", userId)
           .maybeSingle();
+        if (profileError) throw profileError;
 
+        const { data: activePlan, error: apErr } = profile?.active_plan_id
+          ? await supabase
+              .from("plans")
+              .select("id, title, start_date, end_date, is_completed")
+              .eq("id", profile.active_plan_id)
+              .eq("user_id", userId)
+              .eq("is_completed", false)
+              .maybeSingle()
+          : { data: null, error: null };
         if (apErr) throw apErr;
-
-        if (!activePlan) {
-          const { data, error } = await supabase
-            .from("plans")
-            .select("id, title, start_date, end_date, is_completed")
-            .eq("user_id", userId)
-            .order("created_at", { ascending: false })
-            .limit(1)
-            .maybeSingle();
-
-          if (error) throw error;
-          activePlan = data ?? null;
-        }
 
         if (cancelled) return;
         setPlan(activePlan ?? null);
@@ -247,8 +241,10 @@ export function usePlanGoals(userId?: string | null) {
 
           return {
             ...base,
-            ...legacyStartPatch(legacyType, base.notes),
-            ...legacyTargetPatch(legacyType, targetNumber),
+            ...(r.metrics?.length ? {} : {
+              ...legacyStartPatch(legacyType, base.notes),
+              ...legacyTargetPatch(legacyType, targetNumber),
+            }),
           };
         });
 
